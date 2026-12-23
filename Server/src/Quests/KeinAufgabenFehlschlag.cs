@@ -108,8 +108,17 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
         public int Quests, FailEntfernt, ZeitEntfernt, VerzweigungBehalten, FailPfadQuests, EinRaid, Warte, Versteckt;
     }
 
+    // Story mechanics the player never sees as a normal trader quest:
+    //  - notDisplayedQuest: invisible helper quests (state switches),
+    //  - isStoryQuest: the steps of the main story line. They are restartable and
+    //    use their fail conditions to reset a step (e.g. after dying in the raid);
+    //    without them a step can no longer be reset and the story gets stuck.
+    // Since SPT 5.0 both are real properties of Quest. Up to 4.1 notDisplayedQuest
+    // only arrived in ExtensionData, which is still read for quests added by other mods.
     private static bool Versteckt(Quest q)
     {
+        if (q.NotDisplayedQuest == true || q.IsStoryQuest == true)
+            return true;
         if (q.ExtensionData is null || !q.ExtensionData.TryGetValue("notDisplayedQuest", out var v) || v is null)
             return false;
         return v switch

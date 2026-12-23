@@ -8,7 +8,7 @@
   <PropertyGroup>
     <AssemblyName>KaansQoL</AssemblyName>
     <RootNamespace>KaansQoL</RootNamespace>
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AssemblyTitle>Kaan's QoL</AssemblyTitle>

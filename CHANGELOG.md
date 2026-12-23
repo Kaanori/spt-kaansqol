@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1 — 2026-12-23
+
+- **No quest failures (server): fixed story quests that could no longer progress.** On SPT 5.0 the module also removed the fail conditions of 9 story-line steps and 5 invisible helper quests. The story uses these to reset a step, so some story missions got stuck. Story quests (`isStoryQuest`) and invisible helper quests (`notDisplayedQuest`) are now left completely untouched; normal trader quests still cannot fail. Thanks to Ndrxw for the report.
+  - Takes effect after a server and game restart. No profile change is needed: the mod never wrote anything into the profile.
+
 ## 2.1.0 — 2026-12-23
 
 - **09 Lock Doors:** new setting **Kicked doors swing away from you** (default: on). A door you kick in from the side it normally opens towards now swings away from you instead of through you. It gets its normal direction back once it is shut again. Only has an effect together with "Kicking in always succeeds". Requested on the Forge.
