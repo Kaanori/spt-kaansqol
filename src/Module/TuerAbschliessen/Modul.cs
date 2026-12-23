@@ -113,6 +113,13 @@ namespace KaansQoL.TuerAbschliessen
 				"On: no more missteps. By default the kick always fails when the door opens towards you -\n"
 				+ "then you kick the lock instead of the door open.");
 
+			Modul.TuerSchwingtWeg = Cfg.Bind(cfg, s, "Kicked doors swing away from you", true,
+				"On: a door you kick in from the side it normally opens towards swings away from you\n"
+				+ "instead of through you. It gets its normal direction back once it is shut again.\n"
+				+ "Only has an effect together with \"Kicking in always succeeds\".\n"
+				+ "Note: the door then opens in a direction the map was not built for, so in some places\n"
+				+ "it can visibly stick into a wall or a door frame.");
+
 			Modul.BotsTretenEin = Cfg.Bind(cfg, s, "Bots may kick in doors", false,
 				"Off: bots only open doors normally and no longer kick any in.\n"
 				+ "On: bots roll the dice as in the unmodified game (BREACH_CHANCE_100 of their difficulty).");
@@ -180,6 +187,7 @@ namespace KaansQoL.TuerAbschliessen
 
 		internal static ConfigEntry<bool> EintretenGelingtImmer;
 
+		internal static ConfigEntry<bool> TuerSchwingtWeg;
 		internal static ConfigEntry<bool> BotsTretenEin;
 
 		internal static ConfigEntry<bool> AuchOhneSchloss;

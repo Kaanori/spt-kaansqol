@@ -17,7 +17,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.0.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.1.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -75,7 +75,7 @@ Every module is on by default (except where noted). F12 -> sections `01` ... `16
 | **06 Calm Wind** | Windstille | Dampens the wind ambience loop (the game never goes below 0.2 volume). Threshold and volumes adjustable. |
 | **07 No Painkiller Filter** | KeinSchmerzmittelFilter | Removes the grey desaturation while a painkiller is active; the painkiller itself still works. |
 | **08 Hack Keycard Doors** | KartentuerHacken | Adds **Hack** to locked keycard doors (hack time, range, success chance, label adjustable) and optionally shows only the matching card at the reader. |
-| **09 Lock Doors** | TuerAbschliessen | Adds **Lock** to the door menu (with the key animation and sound), lets you kick in any door, stops bots from kicking in doors, and keeps bots out of doors *you* locked. Optionally also locks doors without a keyhole. |
+| **09 Lock Doors** | TuerAbschliessen | Adds **Lock** to the door menu (with the key animation and sound), lets you kick in any door, stops bots from kicking in doors, and keeps bots out of doors *you* locked. A door kicked in from the side it normally opens towards swings away from you (it then opens in a direction the map was not built for, so in some places it can visibly stick into a wall or a door frame; can be switched off). Optionally also locks doors without a keyhole. |
 | **12 Map Arrow Tip** | PfeilSpitze | DynamicMaps arrows point with their *tip* at your position and rotate around the tip. Needs DynamicMaps. |
 | **13 Magazine Swap** | *new* | See below. |
 | **14 Zone Kills** | ZonenKills | A kill counts for zone quests while *you* stand in the zone, wherever the enemy is. |

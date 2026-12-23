@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 — 2026-12-23
+
+- **09 Lock Doors:** new setting **Kicked doors swing away from you** (default: on). A door you kick in from the side it normally opens towards now swings away from you instead of through you. It gets its normal direction back once it is shut again. Only has an effect together with "Kicking in always succeeds". Requested on the Forge.
+  - Note: the door then opens in a direction the map was not built for, so in some places it can visibly stick into a wall or a door frame.
+  - Not tried in a raid yet - please report doors where it looks wrong.
+
 ## 2.0.0 — 2026-12-23
 
 - Ported to **SPT 5.0.0** (EFT 1.3.5.1, BepInEx 6). This version does **not** run on SPT 4.1; the 4.1 releases stay available on GitHub.
