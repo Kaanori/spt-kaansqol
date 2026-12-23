@@ -1,42 +1,42 @@
 // ---------------------------------------------------------------
-//  Kaan's QoL  -  eine Mod statt vieler kleiner.
+//  Kaan's QoL  -  one mod instead of many small ones.
 //
-//  Fasst die frueheren Einzel-Mods AutoLaufen, Blickrichtung,
+//  Combines the former standalone mods AutoLaufen, Blickrichtung,
 //  Sortierknopf, AllesAnnehmen, BehaelterOhneGewicht, Windstille,
 //  KeinSchmerzmittelFilter, KartentuerHacken, TuerAbschliessen,
-//  HeliOhneFackel, GuertelFix, PfeilSpitze, ZonenKills und
-//  GespraechsFolgen zusammen und bringt das neue Modul
-//  "Magazine Swap" mit. Seit 1.1.0 gehoeren die Aufgaben-Module
-//  (ZonenKills, GespraechsFolgen) dazu; der Server-Teil bringt
-//  zusaetzlich "Kein Aufgaben-Fehlschlag" und den Datenpunkt fuer
-//  die Gespraechsfolgen mit (siehe Server/). Seit 1.2.0 neu:
-//  "Smooth Sun" (SonneGlatt) - Sonnenlicht gleitet statt zu springen.
+//  PfeilSpitze, ZonenKills and
+//  GespraechsFolgen and brings along the new module
+//  "Magazine Swap". Since 1.1.0 the quest modules
+//  (ZonenKills, GespraechsFolgen) are part of it; the server part
+//  additionally brings "Kein Aufgaben-Fehlschlag" and the data point for
+//  the dialogue consequences (see Server/). New since 1.2.0:
+//  "Smooth Sun" (SonneGlatt) - sunlight glides instead of jumping.
 //
-//  So funktioniert es:
-//   - Jedes Modul steht in src/Module/<Name>/ und hat in F12 eine
-//     eigene Sektion mit dem Schalter "Enabled" ganz oben.
-//   - Dieses Plugin legt alle Einstellungen an, uebernimmt beim
-//     ersten Start die Werte aus den alten cfg-Dateien (Migration.cs)
-//     und haengt die Harmony-Patches eines Moduls nur ein, wenn es
-//     eingeschaltet ist. Jedes Modul hat seine eigene Harmony-
-//     Instanz - Ein-/Ausschalten geht auch mitten im Spiel.
-//   - Ist das alte Einzel-Plugin eines Moduls noch installiert, laeuft
-//     dieses Modul NICHT (sonst wuerde alles doppelt gepatcht).
+//  This is how it works:
+//   - Every module is in src/Module/<Name>/ and has its own
+//     section in F12 with the switch "Enabled" at the very top.
+//   - This plugin creates all settings, takes over the values from the
+//     old cfg files on the first start (Migration.cs)
+//     and only applies a module's patches if it is
+//     switched on. Every module keeps its own patch
+//     list - switching on/off also works in the middle of a game.
+//   - If the old standalone plugin of a module is still installed,
+//     this module does NOT run (otherwise everything would be patched twice).
 // ---------------------------------------------------------------
+using BepInEx.Unity.IL2CPP;
 using System;
 using System.Collections.Generic;
 using BepInEx;
-using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using HarmonyLib;
+using UnityEngine;
 
 namespace KaansQoL
 {
 	[BepInPlugin(Guid, "Kaan's QoL", Version)]
-	[BepInDependency("com.SPT.core")]
-	// Die alten Einzel-Mods: nur damit sie VOR uns geladen sind und wir sie
-	// in Chainloader.PluginInfos finden. Pflicht ist keiner davon.
+	[BepInDependency("com.sptushonka.core")]
+	// The old standalone mods: only so that they are loaded BEFORE us and we find them
+	// in IL2CPPChainloader.Instance.Plugins. None of them is required.
 	[BepInDependency("com.kaan.autolaufen", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("kaan.blickrichtung", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("com.kaan.sortierknopf", BepInDependency.DependencyFlags.SoftDependency)]
@@ -46,23 +46,19 @@ namespace KaansQoL
 	[BepInDependency("com.kaan.keinschmerzmittelfilter", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("com.kaan.kartentuerhacken", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("com.kaan.tuerabschliessen", BepInDependency.DependencyFlags.SoftDependency)]
-	[BepInDependency("kaan.heliohnefackel", BepInDependency.DependencyFlags.SoftDependency)]
-	[BepInDependency("com.kaan.guertelfix", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("com.kaan.pfeilspitze", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("com.kaan.zonenkills", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("com.kaan.gespraechsfolgen", BepInDependency.DependencyFlags.SoftDependency)]
-	// Fremd-Mods, die einzelne Module brauchen bzw. vor denen sie laden sollen.
-	[BepInDependency("com.manimal.icebreaker", BepInDependency.DependencyFlags.SoftDependency)]
-	[BepInDependency("com.trenchfoot.beltslot", BepInDependency.DependencyFlags.SoftDependency)]
+	// Third-party mods that individual modules need, or before which they should load.
 	[BepInDependency("com.mpstark.dynamicmaps", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency(GespraechsFolgen.GespraechsFolgenModule.VisitApiGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency(TuerAbschliessen.OrbitSperre.OrbitGuid, BepInDependency.DependencyFlags.SoftDependency)]
-	public class Plugin : BaseUnityPlugin
+	public class Plugin : BasePlugin
 	{
 		internal const string Guid = "com.kaan.qol";
-		internal const string Version = "1.2.0";
+		internal const string Version = "2.0.0";
 
-		internal static ManualLogSource Log;
+		internal static new ManualLogSource Log;
 
 		internal static Plugin Instance;
 
@@ -70,9 +66,12 @@ namespace KaansQoL
 
 		private readonly HashSet<QolModule> _tickFehler = new HashSet<QolModule>();
 
-		private void Awake()
+		/// <summary>Our MonoBehaviour: Update, OnGUI and coroutines.</summary>
+		internal Treiber Treiber;
+
+		public override void Load()
 		{
-			Log = Logger;
+			Log = base.Log;
 			Instance = this;
 
 			Module = Einrichten(Config, BepInEx.Paths.ConfigPath, s => Log.LogInfo(s), s => Log.LogWarning(s));
@@ -86,6 +85,9 @@ namespace KaansQoL
 				Abgleichen(m);
 			}
 
+			// BasePlugin itself gets no Update/OnGUI.
+			Treiber = AddComponent<Treiber>();
+
 			int an = 0;
 			foreach (QolModule m in Module)
 			{
@@ -98,8 +100,8 @@ namespace KaansQoL
 		}
 
 		/// <summary>
-		/// Alle Module anlegen, Einstellungen binden und die alten cfg-Dateien
-		/// uebernehmen. Ohne Unity-Instanz aufrufbar - der Offline-Test nutzt das.
+		/// Create all modules, bind settings and take over the old cfg
+		/// files. Callable without a Unity instance - the offline test uses that.
 		/// </summary>
 		internal static List<QolModule> Einrichten(ConfigFile cfg, string configOrdner,
 			Action<string> info, Action<string> warnung)
@@ -115,8 +117,6 @@ namespace KaansQoL
 				new KeinSchmerzmittelFilter.KeinSchmerzmittelFilterModule(),
 				new KartentuerHacken.KartentuerHackenModule(),
 				new TuerAbschliessen.TuerAbschliessenModule(),
-				new HeliOhneFackel.HeliOhneFackelModule(),
-				new GuertelFix.GuertelFixModule(),
 				new PfeilSpitze.PfeilSpitzeModule(),
 				new MagazineSwap.MagazineSwapModule(),
 				new ZonenKills.ZonenKillsModule(),
@@ -130,7 +130,7 @@ namespace KaansQoL
 				m.BindAll(cfg);
 			}
 
-			// Die Uebernahme schreibt viele Werte - erst am Ende speichern.
+			// The takeover writes many values - save only at the end.
 			bool alt = cfg.SaveOnConfigSet;
 			cfg.SaveOnConfigSet = false;
 			int gesamt = 0;
@@ -157,10 +157,10 @@ namespace KaansQoL
 			return liste;
 		}
 
-		/// <summary>Sperrt das Modul, wenn das alte Einzel-Plugin noch da ist oder ein Fremd-Plugin fehlt.</summary>
+		/// <summary>Blocks the module if the old standalone plugin is still there or a third-party plugin is missing.</summary>
 		private static void Pruefen(QolModule m)
 		{
-			if (m.AlteGuid != null && Chainloader.PluginInfos.ContainsKey(m.AlteGuid))
+			if (m.AlteGuid != null && IL2CPPChainloader.Instance.Plugins.ContainsKey(m.AlteGuid))
 			{
 				m.Gesperrt = "old stand-alone mod " + m.AlterName + " (" + m.AlteGuid + ") is still installed";
 				if (m.Enabled.Value)
@@ -173,7 +173,7 @@ namespace KaansQoL
 			}
 			foreach (string guid in m.BenoetigtPlugins)
 			{
-				if (!Chainloader.PluginInfos.ContainsKey(guid))
+				if (!IL2CPPChainloader.Instance.Plugins.ContainsKey(guid))
 				{
 					m.Gesperrt = "required plugin " + guid + " is not installed";
 					if (m.Enabled.Value)
@@ -200,39 +200,23 @@ namespace KaansQoL
 
 		private static void Einschalten(QolModule m)
 		{
-			Harmony h = new Harmony(Guid + "." + m.Id);
 			try
 			{
-				m.Apply(h);
-				m.Harmony = h;
+				m.Apply();
 				m.Aktiv = true;
 				Log.LogInfo("Module '" + m.Section + "' on.");
 			}
 			catch (Exception ex)
 			{
 				m.Fehlgeschlagen = true;
-				try
-				{
-					h.UnpatchSelf();
-				}
-				catch
-				{
-				}
+				m.Aushaengen(e => { });
 				Log.LogError("Module '" + m.Section + "': patching failed, module stays off - " + ex);
 			}
 		}
 
 		private static void Ausschalten(QolModule m)
 		{
-			try
-			{
-				m.Harmony?.UnpatchSelf();
-			}
-			catch (Exception ex)
-			{
-				Log.LogError("Module '" + m.Section + "': unpatching failed - " + ex);
-			}
-			m.Harmony = null;
+			m.Aushaengen(ex => Log.LogError("Module '" + m.Section + "': unpatching failed - " + ex));
 			m.Aktiv = false;
 			try
 			{
@@ -245,7 +229,7 @@ namespace KaansQoL
 			Log.LogInfo("Module '" + m.Section + "' off.");
 		}
 
-		private void Update()
+		internal void Update()
 		{
 			if (Module == null)
 			{
@@ -272,7 +256,7 @@ namespace KaansQoL
 			}
 		}
 
-		private void OnGUI()
+		internal void OnGUI()
 		{
 			if (Module == null)
 			{
@@ -296,6 +280,24 @@ namespace KaansQoL
 					}
 				}
 			}
+		}
+	}
+
+	public class Treiber : MonoBehaviour
+	{
+		public Treiber(IntPtr pointer)
+			: base(pointer)
+		{
+		}
+
+		private void Update()
+		{
+			Plugin.Instance.Update();
+		}
+
+		private void OnGUI()
+		{
+			Plugin.Instance.OnGUI();
 		}
 	}
 }

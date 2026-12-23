@@ -1,31 +1,32 @@
-// Pfeil-Spitze
+// Arrow tip
 //
-// DynamicMaps (UI/Components/MapMarker.cs) baut jeden Marker so:
-//   Wurzel "MapMarker <Name>"  (30x30, Pivot 0.5/0.5, anchoredPosition = Weltposition)
-//     Kind "image"  (30x30, Pivot 0.5/0.5, Anker Mitte)  <- Sprite, wird per
-//                    SetRotation() um SEINE Mitte gedreht (localRotation)
-//     Kind "label"  (Anker unten-mitte der Wurzel, Pivot oben-mitte)
-// Der Pfeil (Markers/arrow.png, 60x60, Spitze oben, erste deckende Zeile = 3)
-// liegt also mit seiner MITTE auf der Position und schwenkt beim Drehen um die
-// Mitte. Die Spitze ist ~14 px (bei 30 px Marker) daneben.
+// DynamicMaps (UI/Components/MapMarker.cs) builds every marker like this:
+//   root "MapMarker <Name>"  (30x30, pivot 0.5/0.5, anchoredPosition = world position)
+//     child "image"  (30x30, pivot 0.5/0.5, anchor centre)  <- sprite, is rotated by
+//                    SetRotation() around ITS centre (localRotation)
+//     child "label"  (anchor bottom centre of the root, pivot top centre)
+// The arrow (Markers/arrow.png, 60x60, tip up, first opaque row = 3)
+// thus lies with its CENTRE on the position and swings around the
+// centre when rotating. The tip is ~14 px (at a 30 px marker) off.
 //
-// Fix an der Ursache: Pivot des Bild-Kindes auf die Spitze (0.5 / 0.95).
-// Das Kind sitzt weiter auf der Wurzelmitte (= Position); weil Unity um den
-// Pivot dreht UND positioniert, liegt die Spitze exakt auf der Position und
-// der Pfeil dreht sich um die Spitze. Betroffen: PlayerMapMarker mit
-// Bildpfad "Markers/arrow.png" (eigener Spieler, Freunde, Feinde, Scavs;
-// Bosse = star.png bleiben unangetastet).
-// Das Label haengt an der Wurzel und wuerde jetzt im Pfeilkoerper liegen
-// (Pfeil reicht 30 px unter die Position) -> es wird um eine Markergroesse nach
-// unten geschoben, so dass es bei jeder Drehung unter dem Pfeil steht.
+// Fix at the root cause: pivot of the image child onto the tip (0.5 / 0.95).
+// The child still sits on the root centre (= position); because Unity rotates AND
+// positions around the pivot, the tip lies exactly on the position and
+// the arrow rotates around the tip. Affected: PlayerMapMarker with
+// image path "Markers/arrow.png" (own player, friends, enemies, Scavs;
+// bosses = star.png stay untouched).
+// The label is attached to the root and would now lie in the arrow body
+// (the arrow reaches 30 px below the position) -> it is moved down by one marker
+// size, so that it stays below the arrow at any rotation.
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using BepInEx;
-using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace KaansQoL.PfeilSpitze
@@ -61,35 +62,35 @@ namespace KaansQoL.PfeilSpitze
 				new AcceptableValueRange<float>(0.5f, 1f));
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			Verbinden(h);
+			Verbinden();
 		}
 
 		public override void Entfernt()
 		{
-			// Pfeile zurueck auf die Mitte (Aktiv ist jetzt aus).
+			// Arrows back to the centre (Aktiv is now off).
 			Zuruecksetzen();
 		}
 
-		// Eigene Methoden: Typen aus DynamicMaps.dll werden erst hier geladen,
-		// also nie, wenn DynamicMaps fehlt.
+		// Own methods: types from DynamicMaps.dll are only loaded here,
+		// so never if DynamicMaps is missing.
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-		private static void Verbinden(Harmony h)
+		private void Verbinden()
 		{
-			h.PatchAll(typeof(Patches));
-			Patches.AllesNeuAnwenden();
+			Aktivieren(new PfeilPatch());
+			PfeilPatch.AllesNeuAnwenden();
 			if (!Modul.Verbunden)
 			{
 				Modul.Verbunden = true;
-				Modul.SpitzeY.SettingChanged += (s, e) => Patches.AllesNeuAnwenden();
+				Modul.SpitzeY.SettingChanged += (s, e) => PfeilPatch.AllesNeuAnwenden();
 			}
 		}
 
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
 		private static void Zuruecksetzen()
 		{
-			Patches.AllesNeuAnwenden();
+			PfeilPatch.AllesNeuAnwenden();
 		}
 	}
 
@@ -106,16 +107,32 @@ namespace KaansQoL.PfeilSpitze
 		internal static bool Verbunden;
 	}
 
-	// Eigene Klasse: Typen aus DynamicMaps.dll werden erst beim PatchAll geladen,
-	// also nie, wenn DynamicMaps fehlt.
-	internal static class Patches
+	// Own class: types from DynamicMaps.dll are only loaded on switching on,
+	// so never if DynamicMaps is missing.
+	internal class PfeilPatch : ModulePatch
 	{
 		private static readonly List<DynamicMaps.UI.Components.PlayerMapMarker> Pfeile =
 			new List<DynamicMaps.UI.Components.PlayerMapMarker>();
 
-		[HarmonyPatch(typeof(DynamicMaps.UI.Components.PlayerMapMarker),
-			nameof(DynamicMaps.UI.Components.PlayerMapMarker.Create))]
-		[HarmonyPostfix]
+		// Private in DynamicMaps; third-party mod, not a game type.
+		private static readonly PropertyInfo BildEigenschaft =
+			AccessTools.Property(typeof(DynamicMaps.UI.Components.MapMarker), "Image");
+
+		private static readonly PropertyInfo LabelEigenschaft =
+			AccessTools.Property(typeof(DynamicMaps.UI.Components.MapMarker), "Label");
+
+		protected override MethodBase GetTargetMethod()
+		{
+			if (BildEigenschaft == null || LabelEigenschaft == null)
+			{
+				Modul.Log.LogError("Arrow tip: MapMarker.Image/Label not found - DynamicMaps changed?");
+				return null;
+			}
+			return AccessTools.Method(typeof(DynamicMaps.UI.Components.PlayerMapMarker),
+				nameof(DynamicMaps.UI.Components.PlayerMapMarker.Create));
+		}
+
+		[PatchPostfix]
 		private static void NachCreate(DynamicMaps.UI.Components.PlayerMapMarker __result, string imagePath)
 		{
 			try
@@ -127,7 +144,7 @@ namespace KaansQoL.PfeilSpitze
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Pfeil-Spitze: " + ex);
+				Modul.Log.LogError("Arrow tip: " + ex);
 			}
 		}
 
@@ -139,15 +156,18 @@ namespace KaansQoL.PfeilSpitze
 
 		private static void Anwenden(DynamicMaps.UI.Components.PlayerMapMarker m)
 		{
-			var bild = m.Image != null ? m.Image.rectTransform : null;
+			var image = BildEigenschaft.GetValue(m) as UnityEngine.UI.Image;
+			var bild = image != null ? image.rectTransform : null;
 			if (bild == null) return;
 			bild.pivot = new Vector2(0.5f, Modul.Aktiv.Value ? Modul.SpitzeY.Value : 0.5f);
 
-			// Label unter den Pfeil (Wurzel-Unterkante liegt 0.5 Groesse unter der Position)
-			if (m.Label != null)
+			// Label below the arrow (bottom edge of the root is 0.5 size below the position)
+			var label = LabelEigenschaft.GetValue(m) as TMPro.TextMeshProUGUI;
+			var wurzel = m.transform.TryCast<RectTransform>();
+			if (label != null && wurzel != null)
 			{
-				var l = m.Label.rectTransform;
-				l.anchoredPosition = Modul.Aktiv.Value ? new Vector2(0f, -m.RectTransform.sizeDelta.y * 0.5f) : Vector2.zero;
+				var l = label.rectTransform;
+				l.anchoredPosition = Modul.Aktiv.Value ? new Vector2(0f, -wurzel.sizeDelta.y * 0.5f) : Vector2.zero;
 			}
 		}
 	}

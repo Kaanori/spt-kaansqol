@@ -1,15 +1,17 @@
 // ZonenKills (08.11.2026)
 //
-// Tarkov prueft bei Kill-Aufgaben mit Zone ("ConditionInZone") nur die Zonen
-// des OPFERS: Player.cs ruft beim Tod StatisticsManager.OnEnemyKill(...,
-// TriggerZones, ...) mit den TriggerZones des getoeteten Spielers auf. Wer in
-// der Zone steht und einen Gegner ausserhalb erschiesst, bekommt nichts.
+// For kill quests with a zone ("ConditionInZone"), Tarkov only checks the zones
+// of the VICTIM: on death, Player.cs calls StatisticsManager.OnEnemyKill(...,
+// TriggerZones, ...) with the TriggerZones of the killed player. Whoever stands in
+// the zone and shoots an enemy outside of it gets nothing.
 //
-// Dieser Prefix nimmt die Zonen des Schuetzen (BaseStatisticsManager.Player)
-// dazu: Ein Kill zaehlt, wenn der Gegner ODER man selbst in der Zone ist.
-// Die Liste des Opfers wird nicht veraendert (es wird eine neue Liste gebaut).
+// This prefix adds the zones of the shooter (BaseStatisticsManager.Player):
+// a kill counts if the enemy OR you yourself are in the zone.
+// The victim's list is not changed (a new list is built).
 using System;
-using System.Collections.Generic;
+using System.Reflection;
+using SPTushonka.Reflection.Il2Cpp;
+using SPTushonka.Reflection.Patching;
 using BepInEx.Configuration;
 using EFT;
 using HarmonyLib;
@@ -38,15 +40,9 @@ namespace KaansQoL.ZonenKills
 			Modul.An = Enabled;
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			var m = AccessTools.Method(typeof(BaseStatisticsManager), nameof(BaseStatisticsManager.OnEnemyKill));
-			if (m == null)
-			{
-				Plugin.Log.LogError("[ZonenKills] BaseStatisticsManager.OnEnemyKill nicht gefunden - Modul inaktiv.");
-				return;
-			}
-			h.Patch(m, prefix: new HarmonyMethod(typeof(Modul), nameof(Modul.Vorher)));
+			Aktivieren(new KillPatch());
 		}
 	}
 
@@ -54,7 +50,7 @@ namespace KaansQoL.ZonenKills
 	{
 		internal static ConfigEntry<bool> An;
 
-		public static void Vorher(BaseStatisticsManager __instance, ref List<string> zoneIds)
+		internal static void Vorher(BaseStatisticsManager __instance, ref Il2CppSystem.Collections.Generic.List<string> zoneIds)
 		{
 			try
 			{
@@ -62,15 +58,24 @@ namespace KaansQoL.ZonenKills
 				{
 					return;
 				}
-				List<string> eigene = __instance?.Player?.TriggerZones;
+				var eigene = __instance?.Player?.TriggerZones;
 				if (eigene == null || eigene.Count == 0)
 				{
 					return;
 				}
-				var alle = (zoneIds != null) ? new List<string>(zoneIds) : new List<string>();
-				int vorher = alle.Count;
-				foreach (string z in eigene)
+				// New game list: the victim's one stays unchanged.
+				var alle = new Il2CppSystem.Collections.Generic.List<string>();
+				if (zoneIds != null)
 				{
+					for (int i = 0; i < zoneIds.Count; i++)
+					{
+						alle.Add(zoneIds[i]);
+					}
+				}
+				int vorher = alle.Count;
+				for (int i = 0; i < eigene.Count; i++)
+				{
+					string z = eigene[i];
 					if (!alle.Contains(z))
 					{
 						alle.Add(z);
@@ -78,14 +83,28 @@ namespace KaansQoL.ZonenKills
 				}
 				if (alle.Count != vorher)
 				{
-					Plugin.Log.LogInfo("[ZonenKills] Kill: eigene Zonen dazugenommen [" + string.Join(", ", eigene) + "]");
+					Plugin.Log.LogInfo("[Zone Kills] Kill: added own zones [" + string.Join(", ", eigene.ToManagedList()) + "]");
 				}
 				zoneIds = alle;
 			}
 			catch (Exception e)
 			{
-				Plugin.Log.LogError("[ZonenKills] OnEnemyKill: " + e.Message);
+				Plugin.Log.LogError("[Zone Kills] OnEnemyKill: " + e.Message);
 			}
+		}
+	}
+
+	internal class KillPatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(BaseStatisticsManager), nameof(BaseStatisticsManager.OnEnemyKill));
+		}
+
+		[PatchPrefix]
+		private static void Vorher(BaseStatisticsManager __instance, ref Il2CppSystem.Collections.Generic.List<string> zoneIds)
+		{
+			Modul.Vorher(__instance, ref zoneIds);
 		}
 	}
 }

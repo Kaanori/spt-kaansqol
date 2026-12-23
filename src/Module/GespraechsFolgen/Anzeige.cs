@@ -1,22 +1,26 @@
 // ---------------------------------------------------------------
-//  Haken in die Antwortzeilen des Gespraechsfensters.
+//  Hooks into the reply rows of the conversation window.
 //
-//  Das Spiel baut jede Antwort ueber TraderDialogWindowOptionRow.Show
-//  (aufgerufen aus TraderDialogWindow.AssembleRows). Show setzt den Text
-//  jedes Mal neu - wir haengen im Postfix unsere Zeilen an (Inline) oder
-//  nur ein Kennzeichen [!]/[+] mit Details beim Draufzeigen (Tooltip).
+//  The game builds every reply via TraderDialogWindowOptionRow.Show
+//  (called from TraderDialogWindow.AssembleRows). Show sets the text
+//  anew each time - we append our lines in the postfix (Inline) or
+//  only a marker [!]/[+] with details on hover (Tooltip).
 //
-//  Berechnet wird einmal pro angezeigter Auswahl fuer ALLE Antworten,
-//  damit "Keine Aufgabenfolgen" (grau) nur erscheint, wenn eine andere
-//  Antwort derselben Auswahl wirklich Folgen hat. Sonst stuende das
-//  unter jeder Handels- oder Plauder-Antwort.
+//  Calculated once per displayed choice for ALL replies,
+//  so that "Keine Aufgabenfolgen" (grey) only appears if another
+//  reply of the same choice really has consequences. Otherwise it would
+//  show under every trading or chit-chat reply.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using EFT;
 using EFT.Dialogs;
 using EFT.UI;
+using Il2CppInterop.Runtime.Injection;
+using SPTushonka.Reflection.Il2Cpp;
 using KaansQoL.GespraechsFolgen.Kern;
 using HarmonyLib;
 using UnityEngine;
@@ -26,10 +30,14 @@ namespace KaansQoL.GespraechsFolgen
 {
 	internal static class Anzeige
 	{
-		[HarmonyPatch(typeof(TraderDialogWindowOptionRow), nameof(TraderDialogWindowOptionRow.Show))]
-		internal static class ZeilenPatch
+		internal class ZeilenPatch : ModulePatch
 		{
-			[HarmonyPostfix]
+			protected override MethodBase GetTargetMethod()
+			{
+				return AccessTools.Method(typeof(TraderDialogWindowOptionRow), nameof(TraderDialogWindowOptionRow.Show));
+			}
+
+			[PatchPostfix]
 			private static void Postfix(TraderDialogWindowOptionRow __instance, BaseTraderDialogLine line)
 			{
 				try
@@ -49,7 +57,7 @@ namespace KaansQoL.GespraechsFolgen
 
 		private static bool _fehlerGemeldet;
 
-		// Zwischenspeicher fuer die gerade angezeigte Auswahl
+		// Cache for the currently displayed choice
 		private static BaseTraderDialog _dialog;
 		private static int _stand = -1;
 		private static readonly Dictionary<BaseTraderDialogLine, Vorschau> _vorschau = new Dictionary<BaseTraderDialogLine, Vorschau>();
@@ -62,7 +70,8 @@ namespace KaansQoL.GespraechsFolgen
 
 			if (!Modul.Eingeschaltet.Value || line == null || line.DialogSide != EDialogSide.Player || zeile._text == null)
 				return;
-			if (!(line.Context is BaseTraderDialogController dc) || dc.CurrentDialog == null)
+			var dc = line.Context?.TryCast<BaseTraderDialogController>();
+			if (dc == null || dc.CurrentDialog == null)
 				return;
 
 			var opt = Modul.Optionen();
@@ -80,7 +89,7 @@ namespace KaansQoL.GespraechsFolgen
 				return;
 			}
 
-			// Tooltip: nur ein Kennzeichen hinter der Antwort
+			// Tooltip: only a marker behind the reply
 			var kennz = vorschau.HatFehlschlag ? Darstellung.Farbe(Darstellung.Rot, " [!]")
 				: vorschau.HatPositives ? Darstellung.Farbe(Darstellung.Gruen, " [+]")
 				: Darstellung.Farbe(Darstellung.Grau, " [-]");
@@ -94,13 +103,13 @@ namespace KaansQoL.GespraechsFolgen
 		{
 			var dialog = dc.CurrentDialog;
 			var stand = Daten.Stand * 1000 + Modul.EinstellungsStand;
-			if (!ReferenceEquals(dialog, _dialog) || stand != _stand)
+			if (dialog != _dialog || stand != _stand)
 			{
 				_dialog = dialog;
 				_stand = stand;
 				_vorschau.Clear();
 				_irgendwas = false;
-				var antworten = dialog.Lines?.Where(l => l != null && l.DialogSide == EDialogSide.Player).ToList()
+				var antworten = dialog.Lines?.ToManagedList().Where(l => l != null && l.DialogSide == EDialogSide.Player).ToList()
 				                ?? new List<BaseTraderDialogLine>();
 				foreach (var a in antworten)
 				{
@@ -112,29 +121,31 @@ namespace KaansQoL.GespraechsFolgen
 			}
 			if (_vorschau.TryGetValue(line, out var gemerkt))
 				return gemerkt;
-			// Zeile gehoert nicht zur aktuellen Auswahl (sollte nicht vorkommen)
+			// Row does not belong to the current choice (should not happen)
 			return Rechnen(dc, line, opt);
 		}
 
 		private static Vorschau Rechnen(BaseTraderDialogController dc, BaseTraderDialogLine line, Anzeigeoptionen opt)
 		{
-			var kontext = (IDialogContext)dc;
+			var kontext = (IDialogContext)dc.Cast<IDialogContext>();
 			var profil = kontext.Profile;
 			if (profil == null || line.Template == null)
 				return null;
 
-			// Schatten-Stand: liest den echten Stand, schreibt nur in sich selbst
+			// Shadow state: reads the real state, writes only into itself
+			var lokal = dc._localSaveStates;
+			var global = dc._globalSaveStates;
 			var stand = new DialogStand(
-				id => Wandler.Mongo(id) is MongoID m && dc.dictionary_1.TryGetValue(m, out var v) ? v : (int?)null,
-				id => Wandler.Mongo(id) is MongoID m && dc.dictionary_0.TryGetValue(m, out var v) ? v : (int?)null,
+				id => Wandler.Mongo(id) is MongoID m && lokal.TryGetValue(m, out var v) ? v : (int?)null,
+				id => Wandler.Mongo(id) is MongoID m && global.TryGetValue(m, out var v) ? v : (int?)null,
 				id => Wandler.Mongo(id) is MongoID m ? profil.ProfileVariables.GetVariableValue(m) : 0)
 			{
 				Gruppen = Daten.Gruppen,
 			};
 			var sim = new SimKontext(kontext, stand);
 			var quelle = new SpielQuelle(sim);
-			// Die gewaehlte Zeile mit IHREN Aktionen (das Spiel haengt bei
-			// eingebetteten Aufgaben-Gespraechen noch einen Dialogwechsel an).
+			// The chosen row with ITS actions (for embedded quest
+			// conversations the game adds another dialogue switch).
 			var gewaehlt = new SpielZeile(line.Template, Wandler.Aktionen(line.Actions), sim);
 
 			var erg = DialogSimulator.Simuliere(quelle, dc.CurrentDialog.Id.ToString(), gewaehlt, stand);
@@ -142,15 +153,19 @@ namespace KaansQoL.GespraechsFolgen
 			var qc = kontext.QuestController;
 			var welt = new SpielWelt(profil, qc, Daten.Quests(qc), Daten.Gruppen);
 			var folgen = FolgenRechner.Berechne(welt, erg.ProfilAenderungen, erg.QuestAktionen, opt.MaxTiefe);
-			return Darstellung.Filtern(folgen, erg.Zufall, opt, welt.Versteckt);
+			return Darstellung.Filtern(folgen, erg.Zufall, opt, welt.Versteckt, Namen.Vorhanden);
 		}
 	}
 
-	// Tooltip beim Draufzeigen. Eigene kleine Komponente statt
-	// HoverTooltipArea: die holt sich den Tooltip schon in Awake und
-	// wirft, wenn ItemUiContext gerade fehlt.
+	// Tooltip on hover. Own small component instead of
+	// HoverTooltipArea: that one fetches the tooltip already in Awake and
+	// throws if ItemUiContext is missing at that moment.
 	internal sealed class FolgenHinweis : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
 	{
+		// IL2CPP: ClassInjector registers the pointer interfaces from the C# declaration
+		// (registered in Modul.Apply) - Unity then finds them as before.
+		public FolgenHinweis(IntPtr pointer) : base(pointer) { }
+
 		private string _text;
 		private bool _offen;
 
@@ -170,7 +185,7 @@ namespace KaansQoL.GespraechsFolgen
 				var tooltip = ItemUiContext.Instance?.Tooltip;
 				if (tooltip == null)
 					return;
-				tooltip.Show(_text, null, 0f, null);
+				tooltip.Show(_text, new Il2CppSystem.Nullable<Vector2>(), 0f, new Il2CppSystem.Nullable<float>());
 				_offen = true;
 			}
 			catch
@@ -196,7 +211,7 @@ namespace KaansQoL.GespraechsFolgen
 			}
 			catch
 			{
-				// egal
+				// whatever
 			}
 		}
 	}

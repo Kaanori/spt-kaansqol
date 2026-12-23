@@ -1,29 +1,33 @@
 // ---------------------------------------------------------------
-//  Sortierknopf fuer Sicherheitsbehaelter und Rucksack
+//  Sort button for secure container and backpack
 //
-//  Das Lager hat im Spiel bereits einen Sortierknopf: das Bauteil
-//  EFT.UI.DragAndDrop.GridSortPanel. Es traegt die ganze Logik in
-//  sich - Nachfrage, Fortschrittsanzeige, InteractionsHandlerClass
-//  .Sort und die Netzwerk-Uebertragung.
+//  The stash already has a sort button in the game: the component
+//  EFT.UI.DragAndDrop.GridSortPanel. It carries all the logic in
+//  itself - confirmation, progress display, InteractionsHandlerClass
+//  .Sort and the network transfer.
 //
-//  Darum wird hier NICHTS nachgebaut: ein vorhandenes GridSortPanel
-//  wird geklont, in die Ansicht des Behaelters gehaengt und mit
-//  Show(steuerung, behaelter) auf ihn gerichtet. Der Knopf sieht
-//  dadurch aus wie der im Lager und verhaelt sich auch so.
+//  That is why NOTHING is rebuilt here: an existing GridSortPanel
+//  is cloned, hung into the view of the container and pointed at it with
+//  Show(steuerung, behaelter). As a result the button looks
+//  like the one in the stash and behaves the same way.
 //
-//  Angehaengt wird an ContainedGridsView.Show - die Ansicht, die im
-//  Ausruestungsbildschirm den Inhalt von Sicherheitsbehaelter und
-//  Rucksack darstellt.
+//  It is attached at ContainedGridsView.Show - the view that shows
+//  the contents of secure container and backpack in the
+//  equipment screen.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using Diz.LanguageExtensions;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI.DragAndDrop;
+using Il2CppInterop.Runtime.Injection;
+using SPTushonka.Reflection.Il2Cpp;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
@@ -83,12 +87,18 @@ namespace KaansQoL.Sortierknopf
 				new AcceptableValueRange<float>(0.3f, 2f));
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			h.PatchAll(typeof(AnsichtPatch));
-			h.PatchAll(typeof(ImRaidPatch));
-			h.PatchAll(typeof(RaidOperationPatch));
-			h.PatchAll(typeof(SuchstandPatch));
+			// Register with IL2CPP before the first GetComponent<UnserKnopf>.
+			if (!ClassInjector.IsTypeRegisteredInIl2Cpp<UnserKnopf>())
+			{
+				ClassInjector.RegisterTypeInIl2Cpp<UnserKnopf>();
+			}
+			Aktivieren(new AnsichtPatch());
+			Aktivieren(new SortierenPatch());
+			Aktivieren(new SortPruefungPatch());
+			Aktivieren(new RaidOperationPatch());
+			Aktivieren(new SuchstandPatch());
 		}
 	}
 
@@ -117,19 +127,24 @@ namespace KaansQoL.Sortierknopf
 		internal static ConfigEntry<float> Groesse;
 	}
 
-	/// <summary>Markiert unsere eigenen Knoepfe, damit keine zweiten entstehen.</summary>
+	/// <summary>Marks our own buttons so that no second ones are created.</summary>
 	internal class UnserKnopf : MonoBehaviour
 	{
+		public UnserKnopf(IntPtr pointer) : base(pointer) { }
+
 	}
 
-	[HarmonyPatch]
-	internal static class AnsichtPatch
+	internal class AnsichtPatch : ModulePatch
 	{
-		// Es gibt zwei Show-Methoden: die abstrakte mit sechs Parametern und
-		// die ausgefuehrte mit acht. Gesucht ist die zweite - ueber die
-		// Parameterzahl statt ueber die Typen, weil einer davon
-		// (FilterPanel) in keiner der eingebundenen Assemblies liegt.
-		[HarmonyTargetMethod]
+		protected override MethodBase GetTargetMethod()
+		{
+			return Ziel();
+		}
+
+		// There are two Show methods: the abstract one with six parameters and
+		// the implemented one with eight. The second is wanted - via the
+		// parameter count instead of the types, because one of them
+		// (FilterPanel) is in none of the referenced assemblies.
 		private static MethodBase Ziel()
 		{
 			foreach (MethodInfo m in typeof(ContainedGridsView).GetMethods(
@@ -137,19 +152,15 @@ namespace KaansQoL.Sortierknopf
 			{
 				if (m.Name == "Show" && !m.IsAbstract && m.GetParameters().Length == 8)
 				{
-					Modul.Log.LogInfo("Sortierknopf haengt an " + m.DeclaringType.Name + ".Show");
+					Modul.Log.LogInfo("Sort button hooks onto " + m.DeclaringType.Name + ".Show");
 					return m;
 				}
 			}
-			Modul.Log.LogError("ContainedGridsView.Show mit acht Parametern nicht gefunden.");
+			Modul.Log.LogError("ContainedGridsView.Show with eight parameters not found.");
 			return null;
 		}
 
-		private static FieldInfo _steuerungFeld;
-
-		private static bool _gesucht;
-
-		[HarmonyPostfix]
+		[PatchPostfix]
 		private static void Danach(ContainedGridsView __instance, CompoundItem compoundItem,
 								   EFT.InventoryLogic.ItemController itemController)
 		{
@@ -167,8 +178,8 @@ namespace KaansQoL.Sortierknopf
 				GridSortPanel vorlage = Vorlage(__instance);
 				if (vorlage == null)
 				{
-					Modul.Log.LogWarning("Kein GridSortPanel zum Klonen gefunden - "
-						+ "einmal das Lager oeffnen, dann ist es geladen.");
+					Modul.Log.LogWarning("No GridSortPanel found to clone - "
+						+ "open the stash once, then it is loaded.");
 					return;
 				}
 				Transform eltern = Elternteil(__instance.transform);
@@ -177,16 +188,12 @@ namespace KaansQoL.Sortierknopf
 					return;
 				}
 
-				// Die Steuerung ZUERST holen. Ohne sie waere der Knopf nur
-				// Zierde - dann gar nicht erst einen anlegen.
-				InventoryController steuerung = itemController as InventoryController;
+				// Get the controller FIRST. Without it the button would only be
+				// decoration - then do not create one at all.
+				InventoryController steuerung = itemController?.TryCast<InventoryController>();
 				if (steuerung == null)
 				{
-					steuerung = AusFeld(__instance);
-				}
-				if (steuerung == null)
-				{
-					Modul.Log.LogWarning("Keine Inventarsteuerung - kein Sortierknopf fuer "
+					Modul.Log.LogWarning("No inventory controller - no sort button for "
 						+ compoundItem.TemplateId);
 					return;
 				}
@@ -197,35 +204,35 @@ namespace KaansQoL.Sortierknopf
 					klon.gameObject.name = "SortierknopfKaan";
 					klon.gameObject.AddComponent<UnserKnopf>();
 					Entschaerfen(klon);
-					Platzieren(klon.transform as RectTransform, vorlage.transform as RectTransform);
+					Platzieren(klon.transform.TryCast<RectTransform>(), vorlage.transform.TryCast<RectTransform>());
 					klon.gameObject.SetActive(value: true);
 					Anrichten(klon, steuerung, compoundItem);
-					// _canvasGroup ist schon in der Vorlage des Lagers leer -
-					// das Spiel ruft SetUnlockStatus dort selbst nie auf. Ohne
-					// CanvasGroup ist der Knopf ohnehin voll sichtbar und
-					// bedienbar; nur wenn eine da ist, wird sie freigeschaltet.
+					// _canvasGroup is already empty in the stash template -
+					// the game never calls SetUnlockStatus there itself. Without a
+					// CanvasGroup the button is fully visible and
+					// usable anyway; only if there is one is it unlocked.
 					if (klon._canvasGroup != null)
 					{
 						klon.SetUnlockStatus(value: true);
 					}
-					Modul.Log.LogInfo("Sortierknopf gesetzt an " + compoundItem.TemplateId
-						+ " | Kette: " + Kette(__instance.transform));
+					Modul.Log.LogInfo("Sort button placed on " + compoundItem.TemplateId
+						+ " | chain: " + Kette(__instance.transform));
 				}
 				catch (Exception ex)
 				{
-					// Nichts Halbfertiges stehen lassen - sonst haengen
-					// verirrte Balken im Bild.
+					// Leave nothing half-finished behind - otherwise
+					// stray bars hang on screen.
 					UnityEngine.Object.Destroy(klon.gameObject);
-					Modul.Log.LogError("Sortierknopf-Aufbau gescheitert, Klon entfernt: " + ex);
+					Modul.Log.LogError("Building the sort button failed, clone removed: " + ex);
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Sortierknopf: " + ex);
+				Modul.Log.LogError("Sort button: " + ex);
 			}
 		}
 
-		/// <summary>Namen der Elternelemente - zum Einstellen der Ebene.</summary>
+		/// <summary>Names of the parent elements - for setting the level.</summary>
 		private static string Kette(Transform t)
 		{
 			string s = "";
@@ -239,60 +246,21 @@ namespace KaansQoL.Sortierknopf
 			return s;
 		}
 
-		private static FieldInfo _feldSteuerung;
-
-		private static FieldInfo _feldGegenstand;
-
-		private static bool _felderGesucht;
-
 		/// <summary>
-		/// Richtet den Klon auf Behaelter und Steuerung aus - OHNE Show().
+		/// Points the clone at container and controller - WITHOUT Show().
 		///
-		/// An GridSortPanel.Show haengt der Mod ChouUn.Iof einen Postfix.
-		/// Der erwartet ein Panel, das in der UI-Struktur des Spiels steckt,
-		/// und greift bei unserem frisch erzeugten Klon ins Leere. Ergebnis
-		/// war die Meldung "ChouUn.Iof threw an exception" im Spiel.
+		/// The mod ChouUn.Iof hangs a postfix on GridSortPanel.Show.
+		/// It expects a panel that sits inside the game's UI structure,
+		/// and grabs into thin air with our freshly created clone. The result
+		/// was the message "ChouUn.Iof threw an exception" in game.
 		///
-		/// Show() selbst tut nichts weiter, als zwei Felder zu setzen - das
-		/// koennen wir direkt, dann laeuft dort auch kein fremder Postfix.
+		/// Show() itself does nothing more than set two fields - we
+		/// can do that directly, then no third-party postfix runs there either.
 		/// </summary>
 		private static void Anrichten(GridSortPanel klon, InventoryController steuerung, CompoundItem item)
 		{
-			if (!_felderGesucht)
-			{
-				_felderGesucht = true;
-				foreach (FieldInfo f in typeof(GridSortPanel).GetFields(
-					BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-				{
-					if (_feldSteuerung == null && typeof(InventoryController).IsAssignableFrom(f.FieldType))
-					{
-						_feldSteuerung = f;
-					}
-					else if (_feldGegenstand == null && typeof(CompoundItem).IsAssignableFrom(f.FieldType))
-					{
-						_feldGegenstand = f;
-					}
-				}
-				Modul.Log.LogInfo("Sortierknopf: Felder "
-					+ ((_feldSteuerung != null) ? _feldSteuerung.Name : "?") + " / "
-					+ ((_feldGegenstand != null) ? _feldGegenstand.Name : "?"));
-			}
-			if (_feldSteuerung != null && _feldGegenstand != null)
-			{
-				_feldSteuerung.SetValue(klon, steuerung);
-				_feldGegenstand.SetValue(klon, item);
-				return;
-			}
-			// Rueckfallebene. Der Rumpf von Show laeuft dabei durch, nur der
-			// fremde Postfix danach kann stolpern - das ist zu verschmerzen.
-			try
-			{
-				klon.Show(steuerung, item);
-			}
-			catch (Exception ex)
-			{
-				Modul.Log.LogWarning("Show() hat einen fremden Postfix gestoert: " + ex.Message);
-			}
+			klon._controller = steuerung;
+			klon._item = item;
 		}
 
 		private static bool Zustaendig(CompoundItem item)
@@ -320,8 +288,8 @@ namespace KaansQoL.Sortierknopf
 		}
 
 		/// <summary>
-		/// Irgendein bereits geladenes GridSortPanel als Vorlage - das des
-		/// Lagers. FindObjectsOfTypeAll findet auch ausgeblendete.
+		/// Any already loaded GridSortPanel as template - the one of the
+		/// stash. FindObjectsOfTypeAll also finds hidden ones.
 		/// </summary>
 		private static GridSortPanel Vorlage(ContainedGridsView ansicht)
 		{
@@ -343,39 +311,32 @@ namespace KaansQoL.Sortierknopf
 		}
 
 		/// <summary>
-		/// Nimmt dem Klon alles, womit er Eingaben abfangen koennte.
+		/// Takes from the clone everything with which it could intercept input.
 		///
-		/// Das GridSortPanel bringt ein Lade-Overlay mit (_loaderPanel), das
-		/// waehrend des Sortierens ueber die Flaeche gelegt wird. Im Klon
-		/// wird es nie wieder abgeschaltet - es liegt also unsichtbar im Weg
-		/// und schluckt Mausrad und Klicks. Genau das hat das Scrollen in
-		/// den Kisten blockiert.
+		/// The GridSortPanel comes with a loading overlay (_loaderPanel) that
+		/// is laid over the area while sorting. In the clone it is
+		/// never switched off again - so it lies invisibly in the way
+		/// and swallows mouse wheel and clicks. Exactly that blocked
+		/// scrolling in the crates.
 		///
-		/// Zusaetzlich wird JEDE Grafik ausser der des Knopfes selbst von der
-		/// Eingabe abgemeldet. Danach kann der Klon nur noch dort etwas
-		/// abfangen, wo wirklich der Knopf sitzt.
+		/// In addition, EVERY graphic except that of the button itself is
+		/// deregistered from input. After that the clone can only intercept
+		/// something where the button really sits.
 		/// </summary>
 		private static void Entschaerfen(GridSortPanel klon)
 		{
 			try
 			{
-				foreach (FieldInfo f in typeof(GridSortPanel).GetFields(
-					BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+				GameObject go = klon._loaderPanel;
+				if (go != null && go != klon.gameObject)
 				{
-					if (typeof(GameObject).IsAssignableFrom(f.FieldType))
-					{
-						GameObject go = f.GetValue(klon) as GameObject;
-						if (go != null && go != klon.gameObject)
-						{
-							go.SetActive(value: false);
-							Modul.Log.LogInfo("Sortierknopf: " + f.Name + " abgeschaltet.");
-						}
-					}
+					go.SetActive(value: false);
+					Modul.Log.LogInfo("Sort button: _loaderPanel turned off.");
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogWarning("Overlay nicht abschaltbar: " + ex.Message);
+				Modul.Log.LogWarning("Overlay cannot be turned off: " + ex.Message);
 			}
 			try
 			{
@@ -397,12 +358,12 @@ namespace KaansQoL.Sortierknopf
 				}
 				if (aus > 0)
 				{
-					Modul.Log.LogInfo("Sortierknopf: " + aus + " Grafiken von der Eingabe abgemeldet.");
+					Modul.Log.LogInfo("Sort button: " + aus + " graphics removed from input.");
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogWarning("Raycast nicht abschaltbar: " + ex.Message);
+				Modul.Log.LogWarning("Raycast cannot be turned off: " + ex.Message);
 			}
 		}
 
@@ -412,10 +373,10 @@ namespace KaansQoL.Sortierknopf
 			{
 				return;
 			}
-			// In eine ECKE haengen und die Groesse der Vorlage uebernehmen.
-			// Ohne das behaelt der Klon die Streckung seines urspruenglichen
-			// Platzes im Lager - daher die langen Balken quer ueber den
-			// Bildschirm.
+			// Hang it in a CORNER and take over the size of the template.
+			// Without this the clone keeps the stretching of its original
+			// place in the stash - hence the long bars across the
+			// screen.
 			float x = (Modul.Rechts.Value ? 1f : 0f);
 			rt.anchorMin = new Vector2(x, 1f);
 			rt.anchorMax = new Vector2(x, 1f);
@@ -433,8 +394,8 @@ namespace KaansQoL.Sortierknopf
 			rt.localScale = Vector3.one * Modul.Groesse.Value;
 			rt.localRotation = Quaternion.identity;
 
-			// Sitzt der Knopf in einem Element mit automatischem Layout,
-			// wuerde es ihn sonst sofort wieder woanders hinschieben.
+			// If the button sits in an element with automatic layout,
+			// that would otherwise immediately push it somewhere else again.
 			LayoutElement le = rt.GetComponent<LayoutElement>();
 			if (le == null)
 			{
@@ -444,8 +405,8 @@ namespace KaansQoL.Sortierknopf
 		}
 
 		/// <summary>
-		/// Das Element, an das gehaengt wird. Eine Ebene ueber der
-		/// Rasteransicht sitzt der Bereich mit der Ueberschrift.
+		/// The element it is attached to. One level above the
+		/// grid view sits the area with the heading.
 		/// </summary>
 		private static Transform Elternteil(Transform ansicht)
 		{
@@ -460,41 +421,13 @@ namespace KaansQoL.Sortierknopf
 			}
 			return t;
 		}
-
-		private static InventoryController AusFeld(ContainedGridsView ansicht)
-		{
-			try
-			{
-				if (!_gesucht)
-				{
-					_gesucht = true;
-					for (Type t = ansicht.GetType(); t != null && _steuerungFeld == null; t = t.BaseType)
-					{
-						foreach (FieldInfo f in t.GetFields(BindingFlags.Instance
-							| BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-						{
-							if (typeof(InventoryController).IsAssignableFrom(f.FieldType))
-							{
-								_steuerungFeld = f;
-								break;
-							}
-						}
-					}
-				}
-				return _steuerungFeld?.GetValue(ansicht) as InventoryController;
-			}
-			catch
-			{
-				return null;
-			}
-		}
 	}
 
 	// ---------------------------------------------------------------
-	//  Sortieren im Raid freigeben
+	//  Enable sorting in raid
 	//
-	//  Im Raid laesst das Spiel ueberhaupt nicht sortieren - auch
-	//  seine eigenen Knoepfe nicht. Der Grund steht in
+	//  In raid the game does not allow sorting at all - not even
+	//  its own buttons. The reason is in
 	//  EFT.InventoryLogic.InventoryController:
 	//
 	//      public virtual bool IsAllowedToSort(CompoundItem item)
@@ -502,128 +435,297 @@ namespace KaansQoL.Sortierknopf
 	//          return false;
 	//      }
 	//
-	//  Nur BackEndInventoryController - die Steuerung von Menue und
-	//  Lager - ueberschreibt das und erlaubt es, wenn der Behaelter
-	//  ihr selbst gehoert:
+	//  Only BackEndInventoryController - the controller of menu and
+	//  stash - overrides this and allows it if the container
+	//  belongs to it:
 	//
 	//      return item.CurrentAddress?.GetOwner() == this;
 	//
-	//  Im Raid haengt die Spielfigur aber an
-	//  SinglePlayerInventoryController. Der erbt ueber
-	//  PlayerInventoryController die Fassung, die immer nein sagt -
-	//  daher die Meldung "... is not appropriate for sorting".
+	//  In raid, however, the character is attached to
+	//  SinglePlayerInventoryController. That inherits, via
+	//  PlayerInventoryController, the version that always says no -
+	//  hence the message "... is not appropriate for sorting".
 	//
-	//  Hier wird dieselbe Regel angewandt, die BSG im Menue benutzt.
-	//  Die Ueberschreibung im BackEndInventoryController bleibt
-	//  unberuehrt: Harmony patcht genau eine Methode, und die
-	//  ueberschriebene Fassung ist eine andere.
+	//  Here the same rule that BSG uses in the menu is applied.
+	//  Limited to PlayerInventoryController, so that other
+	//  player bodies (ObservedPlayerInventoryController, likewise
+	//  derived directly from InventoryController) stay
+	//  out.
 	//
-	//  Eingegrenzt auf PlayerInventoryController, damit fremde
-	//  Spielerkoerper (ObservedPlayerInventoryController, ebenfalls
-	//  direkt von InventoryController abgeleitet) aussen vor
-	//  bleiben.
+	//  SPT 5.0 (IL2CPP): IsAllowedToSort itself ("return false") must
+	//  not be patched - over a thousand methods of the game share
+	//  this machine code. Patched instead are the two
+	//  places that ask about it when sorting: ItemManipulator.Sort
+	//  and ApplySortItemsPositionResult.CanExecute. The game's own
+	//  buttons in container windows stay hidden in raid.
 	// ---------------------------------------------------------------
-	[HarmonyPatch]
-	internal static class ImRaidPatch
+	internal static class Raid
 	{
-		[HarmonyTargetMethod]
-		private static MethodBase Ziel()
+		internal static bool Darf(InventoryController steuerung, CompoundItem item)
 		{
-			return AccessTools.Method(typeof(InventoryController),
-				nameof(InventoryController.IsAllowedToSort));
+			if (Modul.ImRaid == null || !Modul.ImRaid.Value || steuerung == null || item == null
+				|| steuerung.TryCast<Player.PlayerInventoryController>() == null)
+			{
+				return false;
+			}
+			// The same condition as in the menu: the container must
+			// belong to this controller itself. GetOwnerOrNull instead of
+			// GetOwner - the throwing version would raise an exception for an item
+			// that was just put down.
+			var besitzer = item.CurrentAddress?.GetOwnerOrNull();
+			return besitzer != null && besitzer.Pointer == steuerung.Pointer;
 		}
 
-		[HarmonyPostfix]
-		private static void Danach(InventoryController __instance, CompoundItem item, ref bool __result)
+		/// <summary>
+		/// ItemManipulator.Sort without the question IsAllowedToSort - rebuilt step
+		/// by step following the game code of 4.1.
+		/// </summary>
+		internal static OperationResult<ApplySortItemsPositionResult> Sortieren(
+			CompoundItem behaelter, InventoryController steuerung, bool simulate)
+		{
+			var raster = behaelter.Grids;
+			var alle = new List<Item>();
+			foreach (EFT.InventoryLogic.Grid g in raster)
+			{
+				foreach (Item i in g.Items.ToManagedList())
+				{
+					if (!g.CanAccept(i))
+					{
+						return new AutomaticSortNonFilteredItemError(behaelter, i);
+					}
+					if (i.PinLockState == EItemPinLockState.Free)
+					{
+						alle.Add(i);
+					}
+				}
+			}
+
+			var entfernt = new Il2CppSystem.Collections.Generic.List<ContainerRemoveResult>();
+			var abgelegt = new Il2CppSystem.Collections.Generic.List<GridAddResult>();
+
+			bool zurueck = false;
+
+			void EntfernenZurueck()
+			{
+				zurueck = true;
+				for (int i = entfernt.Count - 1; i >= 0; i--) entfernt[i].RollBack();
+			}
+
+			void AblegenZurueck()
+			{
+				for (int i = abgelegt.Count - 1; i >= 0; i--) abgelegt[i].RollBack();
+			}
+
+			try
+			{
+				foreach (Item i in alle)
+				{
+					var weg = i.Parent.Remove(i, simulate: false);
+					if (weg.Failed)
+					{
+						EntfernenZurueck();
+						return weg.Error;
+					}
+					entfernt.Add(weg.Value);
+				}
+
+				List<Item> offen = ItemSorter.Sort(
+					alle.ToIl2CppList().Cast<Il2CppSystem.Collections.Generic.IEnumerable<Item>>()).ToManagedList();
+				int versuche = 5;
+				while (offen.Count > 0 && versuche > 0)
+				{
+					Item item = offen[0];
+					offen.RemoveAt(0);
+					bool passt = false;
+					foreach (EFT.InventoryLogic.Grid g in raster)
+					{
+						var dazu = g.AddAnywhere(item, EErrorHandlingType.Ignore);
+						if (!dazu.Failed)
+						{
+							passt = true;
+							abgelegt.Add(dazu.Value);
+							break;
+						}
+					}
+					if (passt)
+					{
+						continue;
+					}
+					versuche--;
+					while (abgelegt.Count > 0)
+					{
+						GridAddResult letzte = abgelegt[abgelegt.Count - 1];
+						Item vorher = letzte.Item;
+						EFT.InventoryLogic.Grid fach = letzte.Grid;
+						letzte.RollBack();
+						abgelegt.RemoveAt(abgelegt.Count - 1);
+						offen.Insert(0, vorher);
+						var neu = fach.AddAnywhere(item, EErrorHandlingType.Ignore);
+						if (!neu.Failed)
+						{
+							passt = true;
+							abgelegt.Add(neu.Value);
+							break;
+						}
+					}
+					if (!passt)
+					{
+						offen.Insert(0, item);
+						break;
+					}
+				}
+
+				bool alles = offen.Count == 0;
+				if (!alles || simulate)
+				{
+					AblegenZurueck();
+					EntfernenZurueck();
+				}
+				if (!alles)
+				{
+					return new AutomaticSortFailedError(behaelter);
+				}
+				return new OperationResult<ApplySortItemsPositionResult>(new ApplySortItemsPositionResult(
+					behaelter,
+					entfernt.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ContainerRemoveResult>>(),
+					abgelegt.Cast<Il2CppSystem.Collections.Generic.IEnumerable<GridAddResult>>(),
+					steuerung));
+			}
+			catch
+			{
+				// Failed midway: first put everything back, otherwise the
+				// items already taken out would be gone.
+				if (!zurueck)
+				{
+					AblegenZurueck();
+					EntfernenZurueck();
+				}
+				throw;
+			}
+		}
+	}
+
+	internal class SortierenPatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(ItemManipulator), nameof(ItemManipulator.Sort));
+		}
+
+		// 5.0-CHECK: Raid.Sortieren follows the body of ItemManipulator.Sort from 4.1 (the
+		// 5.0 body cannot be viewed), and the result is a struct of the game
+		// that comes back from a prefix. Sort in raid and look at the inventory.
+		[PatchPrefix]
+		private static bool Vorher(CompoundItem sortedItem, InventoryController controller, bool simulate,
+			ref OperationResult<ApplySortItemsPositionResult> __result)
 		{
 			try
 			{
-				// Ein Ja des Spiels nie in ein Nein verwandeln.
-				if (__result || Modul.ImRaid == null || !Modul.ImRaid.Value)
+				if (!Raid.Darf(controller, sortedItem))
 				{
-					return;
+					return true;
 				}
-				if (item == null || !(__instance is Player.PlayerInventoryController))
-				{
-					return;
-				}
-
-				// Dieselbe Bedingung wie im Menue: der Behaelter muss
-				// dieser Steuerung selbst gehoeren. GetOwnerOrNull statt
-				// GetOwner - die werfende Fassung wuerde bei einem gerade
-				// abgelegten Gegenstand eine Ausnahme ausloesen.
-				__result = item.CurrentAddress.GetOwnerOrNull() == __instance;
+				__result = Raid.Sortieren(sortedItem, controller, simulate);
+				return false;
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Sortierknopf: Raid-Freigabe - " + ex);
+				Modul.Log.LogError("Sort button: sorting in raid - " + ex);
+				return true;
+			}
+		}
+	}
+
+	internal class SortPruefungPatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(ApplySortItemsPositionResult), nameof(ApplySortItemsPositionResult.CanExecute));
+		}
+
+		[PatchPostfix]
+		private static void Danach(ApplySortItemsPositionResult __instance, ref bool __result)
+		{
+			try
+			{
+				// Never turn a yes from the game into a no.
+				if (!__result)
+				{
+					__result = Raid.Darf(__instance._inventoryController, __instance._sortedItem);
+				}
+			}
+			catch (Exception ex)
+			{
+				Modul.Log.LogError("Sort button: raid unlock - " + ex);
 			}
 		}
 	}
 
 	// ---------------------------------------------------------------
-	//  Sortieren im Raid: die fehlende Operation
+	//  Sorting in raid: the missing operation
 	//
-	//  Die Freigabe oben reicht allein nicht. Der Sortierknopf baut ein
-	//  ApplySortItemsPositionResult und gibt es an
-	//  TryRunNetworkTransaction. Dort wird daraus eine Operation:
+	//  The permission above is not enough on its own. The sort button builds an
+	//  ApplySortItemsPositionResult and passes it to
+	//  TryRunNetworkTransaction. There it becomes an operation:
 	//
-	//    - Im Menue macht BackEndInventoryController
-	//      .ConvertOperationResultToOperation daraus eine
-	//      ApplyInventoryChangesOperation. Die legt die Gegenstaende um
-	//      und meldet beim Abschluss (Dispose) alle Ereignisse - erst
-	//      dadurch baut sich die offene Rasteransicht neu auf.
-	//    - Im Raid laeuft die Grundfassung in ItemController. Die kennt
-	//      das Sortieren nicht und wirft
+	//    - In the menu, BackEndInventoryController
+	//      .ConvertOperationResultToOperation turns it into an
+	//      ApplyInventoryChangesOperation. That moves the items
+	//      and reports all events on completion (Dispose) - only
+	//      that makes the open grid view rebuild.
+	//    - In raid the base version in ItemController runs. It does not know
+	//      sorting and throws
 	//        "operationResult is of unexpected type
 	//         ApplySortItemsPositionResult"
-	//      (steht in Logs/.../errors.log).
+	//      (found in Logs/.../errors.log).
 	//
-	//  Folgen der Ausnahme im Raid:
-	//    - Ohne fremde Mods: es wird gar nicht sortiert, und der Knopf
-	//      bleibt bis zum Schliessen "beschaeftigt" (ChangeProgress(false)
-	//      wird nie erreicht).
-	//    - Mit UIFixes ("Stack before sort"): UIFixes sortiert mit
-	//      simulate:false, die Gegenstaende liegen also schon um - aber
-	//      kein einziges Ereignis wird gemeldet. Die Ansicht bleibt alt,
-	//      der Suchstand behaelt die alten Plaetze, und nach dem
-	//      Wiederoeffnen erscheinen die verschobenen Gegenstaende als
-	//      schraffierte "undurchsuchte" Felder.
+	//  Consequences of the exception in raid:
+	//    - Without third-party mods: nothing is sorted at all, and the button
+	//      stays "busy" until closing (ChangeProgress(false)
+	//      is never reached).
+	//    - With UIFixes ("Stack before sort"): UIFixes sorts with
+	//      simulate:false, so the items have already moved - but
+	//      not a single event is reported. The view stays old,
+	//      the search state keeps the old slots, and after
+	//      reopening, the moved items appear as
+	//      hatched "unsearched" cells.
 	//
-	//  Abhilfe: im Raid dieselbe Operation verwenden wie im Menue.
-	//  ApplyInventoryChangesOperation arbeitet rein lokal (Entfernen +
-	//  Ablegen); nur ToDescriptor() waere fuer echtes Online-Spiel
-	//  noetig, und das ruft der Einzelspieler-Raid nie auf.
-	//  Eingegrenzt wie die Freigabe: nur die Steuerung der eigenen
-	//  Spielfigur und nur, wenn sie diesen Behaelter sortieren darf
-	//  (also nie Kisten oder Koerper). Das Menue erreicht diesen Patch
-	//  nie - BackEndInventoryController erledigt das Sortieren vorher
-	//  selbst.
+	//  Remedy: use the same operation in raid as in the menu.
+	//  ApplyInventoryChangesOperation works purely locally (remove +
+	//  place); only ToDescriptor() would be needed for real online
+	//  play, and the single-player raid never calls that.
+	//  Limited like the permission: only the controller of your own
+	//  character and only if it may sort this container
+	//  (so never crates or bodies). The menu never reaches this
+	//  patch - BackEndInventoryController takes care of the sorting
+	//  itself beforehand.
 	// ---------------------------------------------------------------
-	[HarmonyPatch]
-	internal static class RaidOperationPatch
+	internal class RaidOperationPatch : ModulePatch
 	{
-		[HarmonyTargetMethod]
+		protected override MethodBase GetTargetMethod()
+		{
+			return Ziel();
+		}
+
 		private static MethodBase Ziel()
 		{
 			return AccessTools.Method(typeof(ItemController),
 				nameof(ItemController.ConvertOperationResultToOperation));
 		}
 
-		[HarmonyPrefix]
+		[PatchPrefix]
 		private static bool Vorher(ItemController __instance, IOperationResult operationResult,
 								   ref EFT.InventoryLogic.Operations.AbstractOperation __result)
 		{
 			try
 			{
-				if (!(operationResult is ApplySortItemsPositionResult sortieren)
-					|| Modul.ImRaid == null || !Modul.ImRaid.Value)
+				ApplySortItemsPositionResult sortieren = operationResult?.TryCast<ApplySortItemsPositionResult>();
+				if (sortieren == null)
 				{
 					return true;
 				}
-				if (!(__instance is Player.PlayerInventoryController steuerung)
-					|| sortieren._sortedItem == null
-					|| !steuerung.IsAllowedToSort(sortieren._sortedItem))
+				Player.PlayerInventoryController steuerung = __instance.TryCast<Player.PlayerInventoryController>();
+				if (steuerung == null || !Raid.Darf(steuerung, sortieren._sortedItem))
 				{
 					return true;
 				}
@@ -633,40 +735,44 @@ namespace KaansQoL.Sortierknopf
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Sortierknopf: Raid-Operation - " + ex);
+				Modul.Log.LogError("Sort button: raid operation - " + ex);
 				return true;
 			}
 		}
 	}
 
 	// ---------------------------------------------------------------
-	//  Sortieren im Raid: Gegenstaende bleiben "bekannt"
+	//  Sorting in raid: items stay "known"
 	//
-	//  Im Raid ist jeder Behaelter des Spielers durchsuchbar
-	//  (ISearchableContainer). Der Suchstand haengt an Gegenstand UND
-	//  genauer Stelle: ActiveSearchController.IsItemKnown vergleicht den
-	//  gemerkten Platz (_knownItems[item]) mit der aktuellen Adresse.
-	//  Ein gewoehnliches Verschieben (AddResult.RaiseEvents) traegt den
-	//  neuen Platz nach - das Sortieren nicht: ItemManipulator.Sort legt
-	//  die Gegenstaende ueber Grid.AddAnywhere (GridAddResult) neu ab,
-	//  und ApplySortItemsPositionResult.RaiseEvents meldet nur
-	//  Entfernen/Hinzufuegen. Alles, was beim Sortieren den Platz
-	//  wechselt, gilt danach als undurchsucht und wird schraffiert
-	//  gezeigt, bis man "Durchsuchen" drueckt.
+	//  In raid every container of the player is searchable
+	//  (ISearchableContainer). The search state is tied to the item AND
+	//  the exact position: ActiveSearchController.IsItemKnown compares the
+	//  remembered slot (_knownItems[item]) with the current address.
+	//  An ordinary move (AddResult.RaiseEvents) records the
+	//  new slot - sorting does not: ItemManipulator.Sort places
+	//  the items anew via Grid.AddAnywhere (GridAddResult),
+	//  and ApplySortItemsPositionResult.RaiseEvents only reports
+	//  remove/add. Everything that changes its slot during sorting
+	//  then counts as unsearched and is shown hatched
+	//  until you press "Search".
 	//
-	//  Das Spiel selbst kennt das Problem nicht, weil es im Raid gar
-	//  nicht sortieren laesst - erst ImRaidPatch und RaidOperationPatch
-	//  oben machen es moeglich (RaiseEvents laeuft im Raid ueber
+	//  The game itself does not know the problem, because it does not allow
+	//  sorting in raid at all - only SortierenPatch and RaidOperationPatch
+	//  above make it possible (RaiseEvents runs in raid via
 	//  ApplyInventoryChangesOperation.Dispose).
-	//  Darum hier: Was vor dem Sortieren bekannt war, ist es am neuen
-	//  Platz auch. Laeuft VOR dem Melden der Ereignisse, damit die
-	//  Ansichten gleich als bekannte Gegenstaende entstehen. Ausserhalb
-	//  des Raids ist kein Fach durchsuchbar, dann passiert nichts.
+	//  So here: what was known before sorting is also known at the new
+	//  slot. Runs BEFORE the events are reported, so that the
+	//  views are created as known items right away. Outside
+	//  the raid no compartment is searchable, then nothing happens.
 	// ---------------------------------------------------------------
-	[HarmonyPatch(typeof(ApplySortItemsPositionResult), nameof(ApplySortItemsPositionResult.RaiseEvents))]
-	internal static class SuchstandPatch
+	internal class SuchstandPatch : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(ApplySortItemsPositionResult), nameof(ApplySortItemsPositionResult.RaiseEvents));
+		}
+
+		[PatchPrefix]
 		private static void Vorher(ApplySortItemsPositionResult __instance, CommandStatus status)
 		{
 			try
@@ -675,13 +781,13 @@ namespace KaansQoL.Sortierknopf
 				{
 					return;
 				}
-				IPlayerSearchController suche = __instance._inventoryController?.SearchController as IPlayerSearchController;
-				if (suche == null || __instance._removeResults == null || __instance._sortResults == null)
+				IPlayerSearchController suche = __instance._inventoryController?.SearchController?.TryCast<IPlayerSearchController>();
+				if (suche == null || __instance._removeResults == null || __instance._addResults == null)
 				{
 					return;
 				}
 				Dictionary<Item, ItemAddress> vorher = new Dictionary<Item, ItemAddress>();
-				foreach (ContainerRemoveResult r in __instance._removeResults)
+				foreach (ContainerRemoveResult r in __instance._removeResults.ToManagedList())
 				{
 					if (r?.Item != null && r.Address != null)
 					{
@@ -689,15 +795,15 @@ namespace KaansQoL.Sortierknopf
 					}
 				}
 				int nachgetragen = 0;
-				foreach (GridAddResult a in __instance._sortResults)
+				foreach (GridAddResult a in __instance._addResults.ToManagedList())
 				{
 					Item item = a?.Item;
 					if (item == null || item.Parent == null || !vorher.TryGetValue(item, out ItemAddress alt))
 					{
 						continue;
 					}
-					// Was vorher unbekannt war, bleibt es - Sortieren ist
-					// kein Durchsuchen.
+					// What was unknown before stays so - sorting is
+					// not searching.
 					if (!suche.IsItemKnown(item, alt) || suche.IsItemKnown(item, item.Parent))
 					{
 						continue;
@@ -707,12 +813,12 @@ namespace KaansQoL.Sortierknopf
 				}
 				if (nachgetragen > 0)
 				{
-					Modul.Log.LogInfo("Sortierknopf: " + nachgetragen + " Gegenstaende nach dem Sortieren als bekannt nachgetragen.");
+					Modul.Log.LogInfo("Sort button: " + nachgetragen + " items registered as known after sorting.");
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Sortierknopf: Suchstand nach dem Sortieren - " + ex);
+				Modul.Log.LogError("Sort button: search state after sorting - " + ex);
 			}
 		}
 	}

@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------
-//  Kleine Hilfe zum Anlegen der Einstellungen: vergibt die Reihenfolge
-//  im F12-Menue automatisch nach der Reihenfolge der Aufrufe (der
-//  ConfigurationManager sortiert sonst alphabetisch). "Enabled" wird
-//  als Erstes gebunden und steht damit oben in jeder Sektion.
+//  Small helper for creating the settings: assigns the order
+//  in the F12 menu automatically by the order of the calls (the
+//  ConfigurationManager otherwise sorts alphabetically). "Enabled" is
+//  bound first and is therefore at the top of every section.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;

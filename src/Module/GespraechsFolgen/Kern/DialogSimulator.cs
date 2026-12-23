@@ -1,22 +1,22 @@
 // ---------------------------------------------------------------
-//  Spielt ein Gespraech ab der gewaehlten Antwort "im Kopf" weiter.
+//  Plays a conversation onwards "in its head" from the chosen reply.
 //
-//  Nachbau von EFT (Assembly-CSharp, Namensraum EFT.Dialogs):
-//    BaseTraderDialogController.SetDialogProgress  - Aktionen der Zeile
-//        ausfuehren, SwitchDialog merken, Quit beendet
-//    BaseTraderDialogController.method_0           - neuen Dialog bauen,
-//        Startpunkt setzt die Hauptvariable
-//    BaseTraderDialogController.SetCurrentDialog   - anderer Dialog =>
-//        Dialog-Variablen leeren (ClearTempData)
-//    DynamicTraderDialog-Konstruktor               - Zeilen filtern: alle
-//        mit wahrem Ausloeser, aber nur die ERSTE NPC-Zeile
-//    ClientDialogController.ExecuteLine            - ist eine NPC-Zeile
-//        dabei, spricht der Haendler sofort die erste Zeile weiter
+//  Replica of EFT (Assembly-CSharp, namespace EFT.Dialogs):
+//    BaseTraderDialogController.SetDialogProgress  - execute the row's
+//        actions, remember SwitchDialog, Quit ends
+//    BaseTraderDialogController.method_0           - build new dialog,
+//        the starting point sets the main variable
+//    BaseTraderDialogController.SetCurrentDialog   - different dialog =>
+//        clear dialog variables (ClearTempData)
+//    DynamicTraderDialog constructor               - filter rows: all
+//        with a true trigger, but only the FIRST NPC row
+//    ClientDialogController.ExecuteLine            - if there is an NPC row
+//        among them, the trader immediately speaks the first row next
 //
-//  Die Simulation laeuft, bis wieder eine echte Wahl kommt (mindestens
-//  zwei Antworten) oder das Gespraech endet. Gibt es nur EINE Antwort,
-//  folgt sie ihr - die Folgen dieser Pflicht-Antwort gehoeren zur
-//  vorherigen Wahl.
+//  The simulation runs until a real choice comes again (at least
+//  two replies) or the conversation ends. If there is only ONE reply,
+//  it follows it - the consequences of this forced reply belong to the
+//  previous choice.
 // ---------------------------------------------------------------
 using System.Collections.Generic;
 
@@ -29,7 +29,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 		public bool Zufall;
 		public int Schritte;
 		public int Pflichtantworten;
-		public bool Abgebrochen;   // Schrittgrenze erreicht (Schleife im Gespraech?)
+		public bool Abgebrochen;   // Step limit reached (loop in the conversation?)
 	}
 
 	public static class DialogSimulator
@@ -86,14 +86,14 @@ namespace KaansQoL.GespraechsFolgen.Kern
 					stand.Setze(vorlage.HauptVariable, vorlage.StartWert(startPunkt), Speicher.Dialog);
 
 				var zeilen = Aufbauen(vorlage, stand);
-				// Reihenfolge wie im Spiel: erst Zeilen bauen, dann (bei
-				// anderem Dialog) die Dialog-Variablen leeren.
+				// Order as in the game: first build rows, then (on a
+				// different dialog) clear the dialog variables.
 				if (ziel != aktuell)
 					stand.DialogLeeren();
 				aktuell = ziel;
 
 				if (zeilen.Count == 0)
-					break;   // Spiel wuerde eine "Zurueck"-Ersatzzeile bauen
+					break;   // Game would build a "Back" replacement row
 
 				var npc = false;
 				foreach (var z in zeilen)
@@ -102,7 +102,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 
 				if (npc)
 				{
-					zeile = zeilen[0];   // wie LastNpcLine = Lines.FirstOrDefault()
+					zeile = zeilen[0];   // like LastNpcLine = Lines.FirstOrDefault()
 					continue;
 				}
 				if (pflichtantwortenFolgen && zeilen.Count == 1)
@@ -118,7 +118,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 			return erg;
 		}
 
-		// Nachbau des Zeilenfilters im DynamicTraderDialog-Konstruktor.
+		// Replica of the row filter in the DynamicTraderDialog constructor.
 		public static List<IZeile> Aufbauen(IDialogVorlage vorlage, DialogStand stand)
 		{
 			var liste = new List<IZeile>();

@@ -1,46 +1,48 @@
 // ---------------------------------------------------------------
-//  Auto-Laufen
+//  Auto run
 //
-//  Zwei schnelle Tipps auf W - und die Spielfigur laeuft weiter
-//  vorwaerts, als bliebe W gedrueckt. Ein Druck auf eine der
-//  Abbruchtasten (ab Werk W, A, S, D, Leertaste) beendet ihn
-//  sofort. Maus und alle anderen Tasten stoeren nicht.
+//  Two quick taps on W - and the character keeps walking
+//  forward as if W stayed held down. A press of one of the
+//  cancel keys (out of the box W, A, S, D, space) ends it
+//  immediately. Mouse and all other keys do not interfere.
 //
-//  WO DER HEBEL SITZT: Tastatur und Maus landen in EFT nicht
-//  direkt bei der Spielfigur. Der InputManager sammelt sie jeden
-//  Frame in ein float[] mit sieben Achsen (EAxis: MoveX, MoveY,
-//  TurnX, TurnY, LookX, LookY, LeanX) und schickt dieses Feld
-//  durch
+//  WHERE THE LEVER IS: in EFT, keyboard and mouse do not go
+//  directly to the character. The InputManager collects them every
+//  frame into a float[] with seven axes (EAxis: MoveX, MoveY,
+//  TurnX, TurnY, LookX, LookY, LeanX) and sends this array
+//  through
 //
 //      GamePlayerOwner.TranslateAxes(ref float[] axes)
 //        -> PlayerOwner.TranslateAxes
 //          -> _moveInputTranslator.TranslateAxes
 //            -> Player.Move(Vector2)
 //
-//  axes[1] ist MoveY: +1 bedeutet "W gedrueckt", -1 "S gedrueckt".
-//  Wir haengen uns mit einem Prefix VOR diese Methode und tragen
-//  dort eine 1 ein. Von da an ist der Rest des Spiels ahnungslos -
-//  Ausdauer, Schrittgeraeusche, Animation, Traegheit, alles laeuft
-//  wie bei echtem Tastendruck. Weil nur axes[1] angefasst wird,
-//  bleiben Maus, Umsehen, Lehnen und Strafen unberuehrt.
+//  axes[1] is MoveY: +1 means "W pressed", -1 "S pressed".
+//  We hook in with a prefix BEFORE this method and write
+//  a 1 there. From then on the rest of the game is none the wiser -
+//  stamina, footstep sounds, animation, inertia, everything runs
+//  as with a real key press. Because only axes[1] is touched,
+//  mouse, looking around, leaning and strafing stay untouched.
 //
-//  ABSICHTLICH NICHT Player.Move() GEPATCHT: das ist zwar die
-//  offensichtlichere Stelle, sitzt aber HINTER dem Uebersetzer.
-//  Die Geschwindigkeitsstufe (Mausrad), der Wiegeschritt und die
-//  Vorwaerts-Pruefung IsForwardInputDirection werden dort schon
-//  aus der alten Richtung berechnet - das Ergebnis waere eine
-//  Figur, die laeuft, deren Zustandsautomat das aber nicht
-//  mitbekommt.
+//  DELIBERATELY NOT PATCHING Player.Move(): that is the
+//  more obvious spot, but it sits BEHIND the translator.
+//  The speed level (mouse wheel), the pace step and the
+//  forward check IsForwardInputDirection have by then already been
+//  calculated there from the old direction - the result would be a
+//  character that walks, but whose state machine does not
+//  notice it.
 //
-//  DREI ABBRUCHWEGE, weil ein Dauerlauf, den man nicht mehr los
-//  wird, gefaehrlicher ist als keiner:
-//   1. Jede Taste aus der Abbruchliste.
-//   2. Eine Startertaste nochmal.
-//   3. Tod, Raid-Ende oder Verlassen der Karte.
+//  THREE WAYS TO CANCEL, because an endless walk you cannot get
+//  rid of is more dangerous than none:
+//   1. Any key from the cancel list.
+//   2. A starter key again.
+//   3. Death, raid end or leaving the map.
 //
-//  Einstellbar unter F12 -> Auto-Laufen, dort auch die Tasten
-//  ueber "+ Taste hinzufuegen".
+//  Configurable under F12 -> Auto-Laufen, also the keys there
+//  via "+ Taste hinzufuegen".
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System;
 using System.Collections.Generic;
 using BepInEx;
@@ -49,17 +51,19 @@ using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
 using HarmonyLib;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace KaansQoL.AutoLaufen
 {
-	// Wie die Startertasten wirken sollen.
-	// (Fruehere Namen in der alten cfg: Umschalten / Halten - die Migration setzt sie um.)
+	// How the starter keys should behave.
+	// (Former names in the old cfg: Umschalten / Halten - the migration converts them.)
 	public enum StartMode
 	{
-		// Einmal druecken = an, nochmal druecken = aus.
+		// Press once = on, press again = off.
 		Toggle,
-		// Laeuft nur, solange die Taste gehalten wird.
+		// Only runs while the key is held.
 		Hold
 	}
 
@@ -150,10 +154,10 @@ namespace KaansQoL.AutoLaufen
 				+ "Helpful if the run stops too early and you want to know which key was to blame.");
 		}
 
-		public override void Apply(HarmonyLib.Harmony h)
+		public override void Apply()
 		{
-			h.PatchAll(typeof(AchsenPatch));
-			h.PatchAll(typeof(BildschirmPatch));
+			Aktivieren(new AchsenPatch());
+			Aktivieren(new BildschirmPatch());
 		}
 
 		public override void Entfernt()
@@ -198,45 +202,45 @@ namespace KaansQoL.AutoLaufen
 
 		internal static ConfigEntry<bool> Protokoll;
 
-		// Laeuft der Dauerlauf gerade? Der Harmony-Patch liest das
-		// Feld, dieses Skript schreibt es.
+		// Is the endless walk currently running? The Harmony patch reads the
+		// field, this script writes it.
 		internal static bool Laeuft;
 
-		// Die drei uebersetzten Listen, dazu der Text, aus dem sie
-		// entstanden. Neu uebersetzt wird nur bei echter Aenderung -
-		// das F12-Menue kann den Text jederzeit umschreiben.
+		// The three translated lists, plus the text they were
+		// built from. Retranslated only on a real change -
+		// the F12 menu can rewrite the text at any time.
 		private static readonly Dictionary<ConfigEntry<string>, string> _rohtexte =
 			new Dictionary<ConfigEntry<string>, string>();
 
 		private static readonly Dictionary<ConfigEntry<string>, List<Tastenkombi>> _listen =
 			new Dictionary<ConfigEntry<string>, List<Tastenkombi>>();
 
-		// Zeitpunkt und Nummer des letzten Tipps auf eine
-		// Doppeltipptaste. Die Nummer muss stimmen, sonst wuerde
-		// "W dann Pfeil hoch" als Doppeltipp durchgehen.
+		// Time and number of the last tap on a
+		// double-tap key. The number must match, otherwise
+		// "W then arrow up" would pass as a double tap.
 		private static float _letzterTipp = -999f;
 
 		private static int _letzterTippNr = -1;
 
-		// Wurde der Lauf in DIESEM Frame eingeschaltet? Dann darf die
-		// Abbruchpruefung ihn nicht gleich wieder abwuergen - der
-		// zweite Tipp auf W ist ja selbst eine Abbruchtaste.
+		// Was the walk switched on in THIS frame? Then the
+		// cancel check must not kill it straight away - the
+		// second tap on W is itself a cancel key.
 		private static bool _geradeEingeschaltet;
 
-		// --- Zustand der Tastenaufnahme im F12-Menue ---
+		// --- State of the key capture in the F12 menu ---
 
-		// Welche Liste wartet gerade auf eine Taste? null = keine.
+		// Which list is currently waiting for a key? null = none.
 		private static ConfigEntry<string> _nimmtAuf;
 
-		// Nach dem Klick auf "+" ist die linke Maustaste noch unten.
-		// Erst wenn alles losgelassen ist, hoeren wir wieder zu -
-		// sonst traegt sich sofort Mouse0 selbst ein.
+		// After the click on "+" the left mouse button is still down.
+		// Only when everything is released do we listen again -
+		// otherwise Mouse0 would enter itself immediately.
 		private static bool _warteAufLoslassen;
 
-		// Aus dem Zeichnen heraus darf die Liste nicht veraendert
-		// werden: GUILayout zeichnet jeden Frame zweimal und beschwert
-		// sich, wenn dazwischen Knoepfe verschwinden. Wuensche werden
-		// deshalb gemerkt und im naechsten Update ausgefuehrt.
+		// The list must not be changed from within drawing:
+		// GUILayout draws every frame twice and complains
+		// if buttons disappear in between. Requests are therefore
+		// remembered and executed in the next Update.
 		private static ConfigEntry<string> _wunschListe;
 
 		private static int _wunschEntfernen = -1;
@@ -246,11 +250,11 @@ namespace KaansQoL.AutoLaufen
 		private static GUIStyle _stil;
 
 		// ---------------------------------------------------------
-		//  Listen
+		//  Lists
 		// ---------------------------------------------------------
 
-		// Uebersetzte Liste zu einer Einstellung. Uebersetzt nur neu,
-		// wenn sich der Text geaendert hat.
+		// Translated list for a setting. Retranslates only
+		// when the text has changed.
 		internal static List<Tastenkombi> Liste(ConfigEntry<string> eintrag)
 		{
 			string roh = eintrag.Value ?? string.Empty;
@@ -261,8 +265,8 @@ namespace KaansQoL.AutoLaufen
 			}
 			List<Tastenkombi> neu = Tastenliste.Lesen(roh, delegate(string name)
 			{
-				Log.LogWarning("Auto-Laufen: \"" + name + "\" in \"" + eintrag.Definition.Key
-					+ "\" kenne ich nicht - Eintrag uebergangen.");
+				Log.LogWarning("Auto Run: \"" + name + "\" in \"" + eintrag.Definition.Key
+					+ "\" is unknown to me - entry skipped.");
 			});
 			_rohtexte[eintrag] = roh;
 			_listen[eintrag] = neu;
@@ -270,7 +274,7 @@ namespace KaansQoL.AutoLaufen
 		}
 
 		// ---------------------------------------------------------
-		//  Anzeige im F12-Menue
+		//  Display in the F12 menu
 		// ---------------------------------------------------------
 
 		internal static void ListeZeichnen(ConfigEntryBase roh)
@@ -318,11 +322,11 @@ namespace KaansQoL.AutoLaufen
 			}
 			catch (Exception ex)
 			{
-				Log.LogError("Auto-Laufen: Fehler beim Zeichnen der Liste - " + ex);
+				Log.LogError("Auto Run: error while drawing the list - " + ex);
 			}
 		}
 
-		// Die im Zeichnen gemerkten Wuensche ausfuehren.
+		// Execute the requests remembered during drawing.
 		private static void WuenscheAusfuehren()
 		{
 			if (_wunschListe == null)
@@ -349,8 +353,8 @@ namespace KaansQoL.AutoLaufen
 				{
 					if (Protokoll.Value)
 					{
-						Log.LogInfo("Auto-Laufen: " + liste[nummer] + " aus \""
-							+ eintrag.Definition.Key + "\" entfernt.");
+						Log.LogInfo("Auto Run: " + liste[nummer] + " removed from \""
+							+ eintrag.Definition.Key + "\".");
 					}
 					liste.RemoveAt(nummer);
 					eintrag.Value = Tastenliste.Schreiben(liste);
@@ -358,13 +362,13 @@ namespace KaansQoL.AutoLaufen
 			}
 		}
 
-		// Auf die naechste gedrueckte Taste warten und sie eintragen.
+		// Wait for the next pressed key and enter it.
 		private static void AufnahmeSchritt()
 		{
 			ConfigEntry<string> eintrag = _nimmtAuf;
 
-			// Erst alles loslassen. Sonst traegt sich der Klick auf
-			// "+ Taste hinzufuegen" selbst als Mouse0 ein.
+			// First release everything. Otherwise the click on
+			// "+ Taste hinzufuegen" would enter itself as Mouse0.
 			if (_warteAufLoslassen)
 			{
 				if (!Input.anyKey)
@@ -389,8 +393,8 @@ namespace KaansQoL.AutoLaufen
 					continue;
 				}
 
-				// Eine Zusatztaste allein darf auch zugewiesen werden -
-				// dann aber ohne weitere Zusatztasten davor.
+				// A modifier key alone may also be assigned -
+				// but then without further modifier keys in front.
 				List<KeyCode> zusatz = new List<KeyCode>();
 				if (!Tastenliste.IstZusatztaste(taste))
 				{
@@ -419,8 +423,8 @@ namespace KaansQoL.AutoLaufen
 				{
 					liste.Add(neu);
 					eintrag.Value = Tastenliste.Schreiben(liste);
-					Log.LogInfo("Auto-Laufen: " + text + " zu \"" + eintrag.Definition.Key
-						+ "\" hinzugefuegt.");
+					Log.LogInfo("Auto Run: " + text + " zu \"" + eintrag.Definition.Key
+						+ "\" added.");
 				}
 				_nimmtAuf = null;
 				return;
@@ -428,11 +432,11 @@ namespace KaansQoL.AutoLaufen
 		}
 
 		// ---------------------------------------------------------
-		//  Zustand
+		//  State
 		// ---------------------------------------------------------
 
-		// Die eigene Spielfigur - oder null, wenn gerade kein Raid
-		// laeuft (Versteck, Hauptmenue, Ladebildschirm).
+		// Your own character - or null if no raid is
+		// currently running (hideout, main menu, loading screen).
 		internal static Player Spielfigur()
 		{
 			if (!Singleton<GameWorld>.Instantiated)
@@ -459,7 +463,7 @@ namespace KaansQoL.AutoLaufen
 			_letzterTippNr = -1;
 			if (Protokoll.Value)
 			{
-				Log.LogInfo("Auto-Laufen: an (" + grund + ").");
+				Log.LogInfo("Auto Run: on (" + grund + ").");
 			}
 		}
 
@@ -470,13 +474,13 @@ namespace KaansQoL.AutoLaufen
 				return;
 			}
 			Laeuft = false;
-			// Tipp-Verlauf loeschen. Sonst zaehlt der Druck, der eben
-			// gestoppt hat, gleich als erster Tipp eines neuen
-			// Doppeltipps - und der Lauf ginge sofort wieder an.
+			// Clear the tap history. Otherwise the press that just
+			// stopped would count right away as the first tap of a new
+			// double tap - and the walk would start again immediately.
 			_letzterTipp = -999f;
 			_letzterTippNr = -1;
-			// Den Sprint nicht anlassen, sonst rennt die Figur nach dem
-			// Abschalten noch einen Moment weiter.
+			// Do not leave sprint on, otherwise the character keeps running
+			// for a moment after switching off.
 			try
 			{
 				if (Sprinten.Value && (object)figur != null && figur.IsSprintEnabled)
@@ -486,11 +490,11 @@ namespace KaansQoL.AutoLaufen
 			}
 			catch (Exception ex)
 			{
-				Log.LogWarning("Auto-Laufen: Sprint liess sich nicht abschalten - " + ex.Message);
+				Log.LogWarning("Auto Run: could not turn off sprint - " + ex.Message);
 			}
 			if (Protokoll.Value)
 			{
-				Log.LogInfo("Auto-Laufen: aus (" + grund + ").");
+				Log.LogInfo("Auto Run: off (" + grund + ").");
 			}
 		}
 
@@ -500,8 +504,8 @@ namespace KaansQoL.AutoLaufen
 			{
 				WuenscheAusfuehren();
 
-				// Tastenaufnahme geht allem vor und laeuft auch im
-				// Hauptmenue - dort stellt man sie ja ein.
+				// Key capture takes priority over everything and also runs in the
+				// main menu - that is where you set the keys.
 				if (_nimmtAuf != null)
 				{
 					AufnahmeSchritt();
@@ -512,21 +516,21 @@ namespace KaansQoL.AutoLaufen
 
 				Player figur = Spielfigur();
 
-				// Kein Raid, tot oder Plugin aus: Zustand zuruecksetzen.
-				// Sonst laeuft man im naechsten Raid sofort wieder los.
+				// No raid, dead or plugin off: reset state.
+				// Otherwise you would start walking again right away in the next raid.
 				if (!An.Value || (object)figur == null || figur.HealthController == null
 					|| !figur.HealthController.IsAlive)
 				{
 					if (Laeuft)
 					{
-						Ausschalten(figur, "kein lebender Spieler im Raid");
+						Ausschalten(figur, "no living player in raid");
 					}
 					_letzterTipp = -999f;
 					_letzterTippNr = -1;
 					return;
 				}
 
-				// 1) Startertasten
+				// 1) Starter keys
 				List<Tastenkombi> starter = Liste(Startertasten);
 				if (Betriebsart.Value == StartMode.Hold)
 				{
@@ -541,11 +545,11 @@ namespace KaansQoL.AutoLaufen
 					}
 					if (gehalten && !Laeuft)
 					{
-						Anschalten(figur, "Startertaste gehalten");
+						Anschalten(figur, "start key held");
 					}
 					else if (!gehalten && Laeuft)
 					{
-						Ausschalten(figur, "Startertaste losgelassen");
+						Ausschalten(figur, "start key released");
 					}
 				}
 				else
@@ -558,17 +562,17 @@ namespace KaansQoL.AutoLaufen
 						}
 						if (Laeuft)
 						{
-							Ausschalten(figur, "Startertaste " + starter[i]);
+							Ausschalten(figur, "start key " + starter[i]);
 						}
 						else
 						{
-							Anschalten(figur, "Startertaste " + starter[i]);
+							Anschalten(figur, "start key " + starter[i]);
 						}
 						break;
 					}
 				}
 
-				// 2) Doppeltipp
+				// 2) Double tap
 				if (DoppeltippAn.Value)
 				{
 					List<Tastenkombi> tipptasten = Liste(Doppeltipptasten);
@@ -582,12 +586,12 @@ namespace KaansQoL.AutoLaufen
 						if (!Laeuft && _letzterTippNr == i
 							&& jetzt - _letzterTipp <= DoppeltippFenster.Value)
 						{
-							Anschalten(figur, "Doppeltipp " + tipptasten[i]);
+							Anschalten(figur, "double tap " + tipptasten[i]);
 						}
 						else
 						{
-							// Erster Tipp - oder der Lauf ist ohnehin an.
-							// Merken, damit ein schneller zweiter zaehlt.
+							// First tap - or the walk is running anyway.
+							// Remember it so that a quick second one counts.
 							_letzterTipp = jetzt;
 							_letzterTippNr = i;
 						}
@@ -595,14 +599,14 @@ namespace KaansQoL.AutoLaufen
 					}
 				}
 
-				// 3) Abbruchtasten. Zwei Faelle bleiben aussen vor:
-				//    - Der Frame des Einschaltens. Der zweite Tipp auf W
-				//      ist selbst eine Abbruchtaste und wuerde den Lauf
-				//      sofort wieder abwuergen.
-				//    - Betriebsart "Halten". Dort sagt die gehaltene
-				//      Taste jeden Frame aufs Neue "lauf", ein Abbruch
-				//      waere im naechsten Frame zurueckgenommen - ein
-				//      Flackern. Dort beendet Loslassen den Lauf.
+				// 3) Cancel keys. Two cases are excluded:
+				//    - The frame of switching on. The second tap on W
+				//      is itself a cancel key and would kill the walk
+				//      again immediately.
+				//    - "Halten" mode. There the held
+				//      key says "walk" anew every frame, a cancel
+				//      would be undone in the next frame - a
+				//      flicker. There, releasing ends the walk.
 				if (Laeuft && !_geradeEingeschaltet
 					&& Betriebsart.Value != StartMode.Hold)
 				{
@@ -611,7 +615,7 @@ namespace KaansQoL.AutoLaufen
 					{
 						if (stopp[i].NeuGedrueckt())
 						{
-							Ausschalten(figur, "Abbruchtaste " + stopp[i]);
+							Ausschalten(figur, "stop key " + stopp[i]);
 							break;
 						}
 					}
@@ -619,7 +623,7 @@ namespace KaansQoL.AutoLaufen
 			}
 			catch (Exception ex)
 			{
-				Log.LogError("Auto-Laufen: Fehler in Update - " + ex);
+				Log.LogError("Auto Run: error in Update - " + ex);
 				Laeuft = false;
 			}
 		}
@@ -644,18 +648,22 @@ namespace KaansQoL.AutoLaufen
 	}
 
 	// ---------------------------------------------------------------
-	//  Eingriff 1: eine 1 in die Vorwaerts-Achse.
+	//  Intervention 1: a 1 into the forward axis.
 	// ---------------------------------------------------------------
-	[HarmonyPatch(typeof(GamePlayerOwner), nameof(GamePlayerOwner.TranslateAxes))]
-	internal static class AchsenPatch
+	internal class AchsenPatch : ModulePatch
 	{
-		// EAxis.MoveY - nicht fest verdrahtet, sondern aus der
-		// Aufzaehlung des Spiels gelesen. Sortiert BSG sie eines Tages
-		// um, wandert der Index automatisch mit.
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(GamePlayerOwner), nameof(GamePlayerOwner.TranslateAxes));
+		}
+
+		// EAxis.MoveY - not hard-wired, but read from the game's
+		// enum. If BSG reorders it one day,
+		// the index moves along automatically.
 		internal static readonly int MoveY = (int)EFT.InputSystem.EAxis.MoveY;
 
-		[HarmonyPrefix]
-		internal static void Vorher(GamePlayerOwner __instance, ref float[] axes)
+		[PatchPrefix]
+		internal static void Vorher(GamePlayerOwner __instance, ref Il2CppStructArray<float> axes)
 		{
 			try
 			{
@@ -674,23 +682,23 @@ namespace KaansQoL.AutoLaufen
 					return;
 				}
 
-				// Nur die eigene Figur. GamePlayerOwner gehoert zwar
-				// ohnehin nur dem Spieler, aber das kostet nichts.
+				// Only your own character. GamePlayerOwner belongs only
+				// to the player anyway, but this costs nothing.
 				Player eigene = Modul.Spielfigur();
-				if ((object)eigene != null && (object)eigene != (object)figur)
+				if ((object)eigene != null && eigene != figur)
 				{
 					return;
 				}
 
 				if (figur.HealthController == null || !figur.HealthController.IsAlive)
 				{
-					Modul.Ausschalten(figur, "Spieler nicht mehr am Leben");
+					Modul.Ausschalten(figur, "player no longer alive");
 					return;
 				}
 
-				// Nur die Vorwaerts-Achse. axes[0] (Strafen), axes[2..5]
-				// (Maus, Umsehen) und axes[6] (Lehnen) bleiben unberuehrt -
-				// darum stoert die Maus den Dauerlauf nie.
+				// Only the forward axis. axes[0] (strafing), axes[2..5]
+				// (mouse, looking around) and axes[6] (leaning) stay untouched -
+				// that is why the mouse never disturbs the endless walk.
 				axes[MoveY] = 1f;
 
 				if (Modul.Sprinten.Value && !figur.IsSprintEnabled
@@ -701,90 +709,115 @@ namespace KaansQoL.AutoLaufen
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Auto-Laufen: Fehler im Achsen-Patch - " + ex);
+				Modul.Log.LogError("Auto Run: error in axis patch - " + ex);
 				Modul.Laeuft = false;
 			}
 		}
 	}
 
 	// ---------------------------------------------------------------
-	//  Eingriff 2: das Inventar haelt den Dauerlauf nicht mehr an.
+	//  Intervention 2: the inventory no longer stops the endless walk.
 	//
-	//  WARUM MAN IM INVENTAR STEHENBLEIBT: Die Eingabe wandert durch
-	//  einen Baum von Knoten (InputNodeAbstract.TranslateInput), der
-	//  von oben nach unten abgearbeitet wird - zuletzt geoeffneter
-	//  Bildschirm zuerst, die Spielfigur ganz am Ende. In
-	//  InputNode.TranslateInput steht:
+	//  WHY YOU STOP IN THE INVENTORY: the input travels through
+	//  a tree of nodes (InputNodeAbstract.TranslateInput), which is
+	//  processed from top to bottom - last opened
+	//  screen first, the character at the very end. In
+	//  InputNode.TranslateInput there is:
 	//
 	//      if (axes != null) TranslateAxes(ref axes);
 	//
-	//  und EFT.UI.Screens.UIScreen.TranslateAxes besteht aus einer
-	//  einzigen Zeile: axes = null. Das Feld wird per ref
-	//  weitergereicht, also ist die Kette ab dort tot - der Spieler
-	//  bekommt gar keine Achsen mehr und bleibt stehen.
+	//  and EFT.UI.Screens.UIScreen.TranslateAxes consists of a
+	//  single line: axes = null. The array is passed on by
+	//  ref, so the chain is dead from there - the player
+	//  no longer gets any axes at all and stops.
 	//
-	//  Das Raid-HUD (BattleUIScreen), die Karte und die Aktionsleiste
-	//  ueberschreiben TranslateAxes mit einem LEEREN Rumpf, lassen
-	//  die Achsen also durch. Nur wer bei UIScreen bleibt - und das
-	//  tut der InventoryScreen - blockiert.
+	//  The raid HUD (BattleUIScreen), the map and the action bar
+	//  override TranslateAxes with an EMPTY body, so they let
+	//  the axes through. Only those that stay with UIScreen - and
+	//  the InventoryScreen does - block.
 	//
-	//  UNSERE LOESUNG: statt das Feld zu loeschen, schieben wir ein
-	//  EIGENES unter, in dem alles auf 0 steht ausser vorwaerts.
-	//  Ergebnis: die Figur laeuft geradeaus weiter, dreht sich aber
-	//  nicht und strafet nicht - die Maus gehoert dem Inventar. Das
-	//  Feld des Spiels selbst wird nicht angefasst.
+	//  SPT 5.0 (IL2CPP): UIScreen.TranslateAxes must not be patched
+	//  - the game uses the same machine code for many
+	//  other methods (SPT0003). That is why the patch sits AFTER
+	//  InputNode.TranslateInput and only acts on nodes whose
+	//  TranslateAxes is the one of UIScreen.
+	//
+	//  OUR SOLUTION: instead of clearing the array, we slip in our
+	//  OWN one, in which everything is 0 except forward.
+	//  Result: the character keeps walking straight ahead, but does not turn
+	//  and does not strafe - the mouse belongs to the inventory. The
+	//  game's own array is not touched.
 	// ---------------------------------------------------------------
-	[HarmonyPatch(typeof(EFT.UI.Screens.UIScreen), nameof(EFT.UI.Screens.UIScreen.TranslateAxes))]
-	internal static class BildschirmPatch
+	internal class BildschirmPatch : ModulePatch
 	{
-		private static float[] _eigeneAchsen;
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(EFT.InputSystem.InputNode), nameof(EFT.InputSystem.InputNode.TranslateInput));
+		}
 
-		// Wie viele Achsen es gibt - aus der Aufzaehlung des Spiels
-		// gelesen, damit die Zahl bei einem Update mitwandert.
+		private static Il2CppStructArray<float> _eigeneAchsen;
+
+		// Remembered per game class: is its TranslateAxes the one of UIScreen?
+		private static readonly Dictionary<IntPtr, bool> _sperrt = new Dictionary<IntPtr, bool>();
+
+		// How many axes there are - read from the game's
+		// enum, so that the number follows along on an update.
 		private static readonly int Achsenzahl =
 			Enum.GetValues(typeof(EFT.InputSystem.EAxis)).Length;
 
-		[HarmonyPrefix]
-		internal static bool Vorher(ref float[] axes)
+		private static bool NimmtAchsenWeg(EFT.InputSystem.InputNode knoten)
+		{
+			IntPtr klasse = IL2CPP.il2cpp_object_get_class(knoten.Pointer);
+			bool sperrt;
+			if (!_sperrt.TryGetValue(klasse, out sperrt))
+			{
+				// Also searches the base classes, the nearest version wins.
+				IntPtr methode = IL2CPP.il2cpp_class_get_method_from_name(klasse, "TranslateAxes", 1);
+				sperrt = methode != IntPtr.Zero
+					&& IL2CPP.il2cpp_method_get_class(methode) == Il2CppClassPointerStore<EFT.UI.Screens.UIScreen>.NativeClassPtr;
+				_sperrt[klasse] = sperrt;
+			}
+			return sperrt;
+		}
+
+		// 5.0-CHECK: only a raid shows that the walk continues with the inventory open
+		// (formerly: prefix on UIScreen.TranslateAxes).
+		[PatchPostfix]
+		internal static void Nachher(EFT.InputSystem.InputNode __instance, ref Il2CppStructArray<float> axes)
 		{
 			try
 			{
 				if (!Modul.An.Value || !Modul.Laeuft
-					|| !Modul.ImInventarWeiterlaufen.Value)
+					|| !Modul.ImInventarWeiterlaufen.Value
+					|| !NimmtAchsenWeg(__instance))
 				{
-					// Original laeuft: axes = null, alles bleibt wie frueher.
-					return true;
+					return;
 				}
 
-				// Auch aus einem bereits geloeschten Feld wird wieder
-				// eins. Ein verschachteltes Unterfenster kann die Achsen
-				// naemlich schon vor uns auf null gesetzt haben - dann
-				// waere sonst trotzdem Schluss.
+				// An already cleared array also becomes one
+				// again. A nested sub-window may in fact
+				// have set the axes to null before us - then
+				// it would otherwise still be over.
 				int laenge = ((axes != null) ? axes.Length : Achsenzahl);
 				if (laenge <= AchsenPatch.MoveY)
 				{
-					return false;
+					return;
 				}
 
 				if (_eigeneAchsen == null || _eigeneAchsen.Length != laenge)
 				{
-					_eigeneAchsen = new float[laenge];
+					_eigeneAchsen = new Il2CppStructArray<float>(laenge);
 				}
-				for (int i = 0; i < _eigeneAchsen.Length; i++)
+				for (int i = 0; i < laenge; i++)
 				{
 					_eigeneAchsen[i] = 0f;
 				}
 				_eigeneAchsen[AchsenPatch.MoveY] = 1f;
 				axes = _eigeneAchsen;
-
-				// Original ueberspringen - sonst waere das Feld gleich
-				// wieder null.
-				return false;
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Auto-Laufen: Fehler im Bildschirm-Patch - " + ex);
-				return true;
+				Modul.Log.LogError("Auto Run: error in screen patch - " + ex);
 			}
 		}
 	}

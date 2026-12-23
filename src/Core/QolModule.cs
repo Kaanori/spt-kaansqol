@@ -1,24 +1,24 @@
 // ---------------------------------------------------------------
-//  Gemeinsame Vorlage fuer alle Module von Kaan's QoL.
+//  Common template for all modules of Kaan's QoL.
 //
-//  Jedes Modul war frueher ein eigenes Plugin. Jetzt bringt es nur
-//  noch mit: seinen Namen, seine F12-Sektion, seine Einstellungen,
-//  die Liste seiner Harmony-Patches - und ggf. Update()/OnGUI().
-//  Plugin.cs entscheidet, ob ein Modul laeuft:
-//    - nur wenn "Enabled" an ist,
-//    - nicht, wenn das alte Einzel-Plugin noch installiert ist,
-//    - nicht, wenn ein benoetigtes Fremd-Plugin fehlt.
-//  Jedes Modul hat seine EIGENE Harmony-Instanz; Ausschalten heisst
-//  UnpatchSelf() - das geht auch mitten im Spiel.
+//  Every module used to be its own plugin. Now it only brings
+//  along: its name, its F12 section, its settings,
+//  the list of its patches (ModulePatch) - and possibly Update()/OnGUI().
+//  Plugin.cs decides whether a module runs:
+//    - only if "Enabled" is on,
+//    - not if the old standalone plugin is still installed,
+//    - not if a required third-party plugin is missing.
+//  Every module remembers its OWN patches; switching off means
+//  Disable() per patch - that also works in the middle of a game.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
-using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace KaansQoL
 {
-	/// <summary>Eine Zeile der Umzugstabelle: alter Platz in der alten cfg -> neuer Eintrag.</summary>
+	/// <summary>One row of the move table: old place in the old cfg -> new entry.</summary>
 	internal struct MigRow
 	{
 		public string AltSektion, AltKey, NeuKey;
@@ -33,44 +33,45 @@ namespace KaansQoL
 
 	internal abstract class QolModule
 	{
-		/// <summary>Kurzname = Ordnername unter src/Module.</summary>
+		/// <summary>Short name = folder name under src/Module.</summary>
 		public abstract string Id { get; }
 
-		/// <summary>F12-Sektion, z.B. "01 Auto Run".</summary>
+		/// <summary>F12 section, e.g. "01 Auto Run".</summary>
 		public abstract string Section { get; }
 
-		/// <summary>Text des Schalters "Enabled".</summary>
+		/// <summary>Text of the "Enabled" switch.</summary>
 		public abstract string Beschreibung { get; }
 
-		/// <summary>GUID des frueheren Einzel-Plugins (null = neues Modul).</summary>
+		/// <summary>GUID of the former standalone plugin (null = new module).</summary>
 		public virtual string AlteGuid => null;
 
-		/// <summary>Anzeigename des frueheren Plugins fuer das Protokoll.</summary>
+		/// <summary>Display name of the former plugin for the log.</summary>
 		public virtual string AlterName => Id;
 
-		/// <summary>Fremd-Plugins (GUIDs), die geladen sein muessen, damit das Modul laeuft.</summary>
+		/// <summary>Third-party plugins (GUIDs) that must be loaded for the module to run.</summary>
 		public virtual string[] BenoetigtPlugins => new string[0];
 
-		/// <summary>Zeilen fuer die Uebernahme aus der alten cfg.</summary>
+		/// <summary>Rows for the takeover from the old cfg.</summary>
 		public virtual MigRow[] Umzug => new MigRow[0];
 
 		/// <summary>
-		/// true = die Patches bleiben auch bei "Enabled = aus" eingehaengt (das Modul fragt
-		/// den Schalter selbst ab). Noetig, wenn das Ausschalten erst durch den Patch
-		/// selbst sauber zurueckgenommen wird (KeinSchmerzmittelFilter).
+		/// true = the patches stay applied even with "Enabled = off" (the module checks
+		/// the switch itself). Needed when switching off is only cleanly
+		/// undone by the patch itself (KeinSchmerzmittelFilter).
 		/// </summary>
 		public virtual bool PatchBleibtBeiAus => false;
 
 		public ConfigEntry<bool> Enabled { get; private set; }
 
-		internal Harmony Harmony;
+		// What this module has applied - only that is removed again.
+		private readonly List<ModulePatch> _patches = new List<ModulePatch>();
 
 		internal bool Aktiv;
 
-		/// <summary>Grund, warum das Modul nicht laufen darf (null = frei).</summary>
+		/// <summary>Reason why the module must not run (null = free).</summary>
 		internal string Gesperrt;
 
-		/// <summary>Patch ist fehlgeschlagen - nicht jedes Bild neu versuchen.</summary>
+		/// <summary>Patch has failed - do not retry every frame.</summary>
 		internal bool Fehlgeschlagen;
 
 		public void BindAll(ConfigFile cfg)
@@ -81,20 +82,45 @@ namespace KaansQoL
 
 		protected abstract void BindSettings(ConfigFile cfg);
 
-		/// <summary>Patches einhaengen (auf der modul-eigenen Harmony-Instanz).</summary>
-		public abstract void Apply(Harmony h);
+		/// <summary>Apply patches - each one via Aktivieren().</summary>
+		public abstract void Apply();
 
-		/// <summary>Nach dem Aushaengen der Patches: Zustand aufraeumen.</summary>
+		protected void Aktivieren(ModulePatch patch)
+		{
+			// Remember first: if Enable() fails halfway,
+			// Aushaengen() also cleans up the half-applied class.
+			_patches.Add(patch);
+			patch.Enable();
+		}
+
+		/// <summary>Remove all of the module's patches again.</summary>
+		internal void Aushaengen(Action<Exception> fehler)
+		{
+			for (int i = _patches.Count - 1; i >= 0; i--)
+			{
+				try
+				{
+					_patches[i].Disable();
+				}
+				catch (Exception ex)
+				{
+					fehler(ex);
+				}
+			}
+			_patches.Clear();
+		}
+
+		/// <summary>After removing the patches: clean up state.</summary>
 		public virtual void Entfernt()
 		{
 		}
 
-		/// <summary>Jedes Bild, solange das Modul aktiv ist.</summary>
+		/// <summary>Every frame while the module is active.</summary>
 		public virtual void Tick()
 		{
 		}
 
-		/// <summary>OnGUI, solange das Modul aktiv ist.</summary>
+		/// <summary>OnGUI while the module is active.</summary>
 		public virtual void Gui()
 		{
 		}

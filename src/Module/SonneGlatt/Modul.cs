@@ -1,28 +1,30 @@
 using System;
 using System.Diagnostics;
+using System.Reflection;
 using BepInEx.Configuration;
 using Comfort.Common;
 using EFT.Settings;
 using EFT.Weather;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace KaansQoL.SonneGlatt
 {
-	// Warum die Sonne springt (EFT 0.16.9, TOD_Sky.UpdateCelestials):
-	//   ToDController.Update setzt jedes Bild
-	//     TOD_Sky.Light.UpdateInterval = {1; 0,5; 0,1; 0}[Grafik "Schatten"-Stufe]
-	//   Bei Low/Medium/High rechnet UpdateCelestials die Sonnenrichtung nur alle
-	//   UpdateInterval Sekunden neu und setzt LightTransform.rotation dann hart.
-	//   Nur bei Ultra (Stufe 3) gleitet das Spiel selbst per Slerp zwischen den
-	//   Zielen. Dazu ist die Spielzeit im Raid auf ganze Spielsekunden gerundet
-	//   (GameDateTime.CalculateTaxonomyDate) = 1/7 s bei Zeitfaktor 7.
-	//   Jeder Sprung dreht das Schattenraster der Kaskaden: alle Schattenkanten
-	//   rastern gleichzeitig neu -> sichtbares "Ticken".
-	// Dieses Modul laesst das Spiel weiter in seinem Takt rechnen und fuehrt nur das
-	// Sonnenlicht zwischen zwei Zielen mit gleichmaessiger Geschwindigkeit nach
-	// (genau wie das Spiel es bei Ultra selbst macht, ein Takt Verzoegerung =
-	// bei Medium 0,5 s = 0,015 Grad, unsichtbar).
+	// Why the sun jumps (EFT 0.16.9, TOD_Sky.UpdateCelestials):
+	//   ToDController.Update sets every frame
+	//     TOD_Sky.Light.UpdateInterval = {1; 0.5; 0.1; 0}[graphics "shadow" level]
+	//   With Low/Medium/High, UpdateCelestials calculates the sun direction only every
+	//   UpdateInterval seconds and then sets LightTransform.rotation hard.
+	//   Only on Ultra (level 3) does the game itself glide between the
+	//   targets via Slerp. On top of that, the game time in the raid is rounded to whole game seconds
+	//   (GameDateTime.CalculateTaxonomyDate) = 1/7 s at time factor 7.
+	//   Every jump rotates the shadow grid of the cascades: all shadow edges
+	//   re-rasterise at once -> visible "ticking".
+	// This module lets the game keep calculating at its own rate and only moves the
+	// sunlight between two targets at a uniform speed
+	// (exactly as the game itself does on Ultra, one tick of delay =
+	// at Medium 0.5 s = 0.015 degrees, invisible).
 	internal sealed class SonneGlattModule : QolModule
 	{
 		public override string Id => "SonneGlatt";
@@ -53,12 +55,10 @@ namespace KaansQoL.SonneGlatt
 				"Every 10 s writes one line to the BepInEx log: sun updates, step size, measured cost per frame.");
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			h.Patch(AccessTools.Method(typeof(TOD_Sky), nameof(TOD_Sky.UpdateCelestials)),
-				postfix: new HarmonyMethod(typeof(Gleiter), nameof(Gleiter.Nachher)));
-			h.Patch(AccessTools.Method(typeof(ToDController), nameof(ToDController.Update)),
-				postfix: new HarmonyMethod(typeof(Taktgeber), nameof(Taktgeber.Nachher)));
+			Aktivieren(new GleiterPatch());
+			Aktivieren(new TaktgeberPatch());
 		}
 
 		public override void Entfernt()
@@ -84,8 +84,8 @@ namespace KaansQoL.SonneGlatt
 			return Singleton<SettingsManager>.Instance.Graphics.Settings.ShadowsQuality.Value;
 		}
 
-		/// <summary>Winkel zwischen zwei Drehungen in Grad, auch fuer winzige Winkel genau
-		/// (Quaternion.Angle liefert unter ~0,16 Grad einfach 0).</summary>
+		/// <summary>Angle between two rotations in degrees, exact even for tiny angles
+		/// (Quaternion.Angle simply returns 0 below ~0.16 degrees).</summary>
 		internal static double Grad(Quaternion a, Quaternion b)
 		{
 			Quaternion d = Quaternion.Inverse(a) * b;
@@ -94,7 +94,7 @@ namespace KaansQoL.SonneGlatt
 		}
 	}
 
-	/// <summary>Optional: eigener Takt fuer die Sonnen-Neuberechnung statt des Schattenstufen-Werts.</summary>
+	/// <summary>Optional: own rate for the sun recalculation instead of the shadow level value.</summary>
 	internal static class Taktgeber
 	{
 		public static void Nachher()
@@ -125,7 +125,7 @@ namespace KaansQoL.SonneGlatt
 		private static float _dauer = 0.5f;
 		private static bool _bereit;
 
-		// Diagnose
+		// Diagnostics
 		private static readonly Stopwatch _uhr = new Stopwatch();
 		private static float _diagStart = -1f;
 		private static int _bilder, _updates, _spruenge;
@@ -138,9 +138,9 @@ namespace KaansQoL.SonneGlatt
 			_bereit = false;
 		}
 
-		// float_5 ist der Takt-Zaehler von TOD_Sky: UpdateCelestials zaehlt ihn erst hoch und
-		// setzt ihn (bei Schattenstufe < 3) genau dann auf 0, wenn es die Sonne neu gesetzt hat.
-		public static void Nachher(TOD_Sky __instance, float ___float_5)
+		// timeSinceLightUpdate (in 4.1: float_5) is the tick counter of TOD_Sky: UpdateCelestials first increments it and
+		// sets it (at shadow level < 3) to 0 exactly when it has newly set the sun.
+		public static void Nachher(TOD_Sky __instance)
 		{
 			if (!Modul.Eingeschaltet.Value || !Modul.Gleiten.Value || __instance == null)
 			{
@@ -154,7 +154,7 @@ namespace KaansQoL.SonneGlatt
 			}
 			try
 			{
-				Schritt(__instance, ___float_5 == 0f);
+				Schritt(__instance, __instance.timeSinceLightUpdate == 0f);
 			}
 			finally
 			{
@@ -168,7 +168,7 @@ namespace KaansQoL.SonneGlatt
 
 		private static void Schritt(TOD_Sky sky, bool neuGesetzt)
 		{
-			// Ultra: das Spiel gleitet selbst (Slerp in UpdateCelestials) - nichts tun.
+			// Ultra: the game glides by itself (Slerp in UpdateCelestials) - do nothing.
 			if (Modul.Schattenstufe() >= 3 || !Application.isPlaying)
 			{
 				_bereit = false;
@@ -206,7 +206,7 @@ namespace KaansQoL.SonneGlatt
 				_nach = ziel;
 				if (abstand > Modul.SprungGrad.Value)
 				{
-					// Zeitsprung oder Wechsel Sonne <-> Mond: direkt hin.
+					// Time jump or switch sun <-> moon: go there directly.
 					_spruenge++;
 					_von = _gezeigt = ziel;
 					return;
@@ -251,6 +251,34 @@ namespace KaansQoL.SonneGlatt
 			_bilder = _updates = _spruenge = 0;
 			_summeGrad = _maxGrad = _summeTakt = 0.0;
 			_uhr.Reset();
+		}
+	}
+
+	internal class GleiterPatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(TOD_Sky), nameof(TOD_Sky.UpdateCelestials));
+		}
+
+		[PatchPostfix]
+		private static void Nachher(TOD_Sky __instance)
+		{
+			Gleiter.Nachher(__instance);
+		}
+	}
+
+	internal class TaktgeberPatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(ToDController), nameof(ToDController.Update));
+		}
+
+		[PatchPostfix]
+		private static void Nachher()
+		{
+			Taktgeber.Nachher();
 		}
 	}
 }

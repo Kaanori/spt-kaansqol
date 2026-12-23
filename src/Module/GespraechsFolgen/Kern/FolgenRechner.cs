@@ -1,23 +1,23 @@
 // ---------------------------------------------------------------
-//  Rechnet aus, was eine Antwort mit den Aufgaben macht.
+//  Calculates what a reply does to the quests.
 //
-//  Eingabe: die Profil-Variablen, die das Gespraech setzen wuerde, und
-//  die Aufgaben-Aktionen (Annehmen, Abschliessen, Abgeben) aus der
-//  Simulation. Dann in Runden:
+//  Input: the profile variables the conversation would set, and
+//  the quest actions (accept, complete, hand in) from the
+//  simulation. Then in rounds:
 //
-//    Runde 1 = direkte Folgen: Bedingungen, die auf genau diese
-//              Variablen/Abgaben schauen (Fail, Ziel, Start).
-//    Runde 2 = Folge-Folgen: Aufgaben, deren Bedingungen auf den
-//              Status einer Aufgabe aus Runde 1 schauen, oder auf
-//              Variablen, die VisitAPI beim Statuswechsel setzt
-//              ("setVariables"), oder auf Gruppen-Variablen.
+//    Round 1 = direct consequences: conditions that look at exactly these
+//              variables/hand-ins (Fail, objective, start).
+//    Round 2 = follow-on consequences: quests whose conditions look at the
+//              status of a quest from round 1, or at
+//              variables that VisitAPI sets on a status change
+//              ("setVariables"), or at group variables.
 //
-//  Jede Runde rechnet gegen den Stand am ENDE der vorigen Runde, damit
-//  die Tiefe stimmt (sonst wuerde eine Folge-Folge je nach Reihenfolge
-//  der Aufgaben schon als direkte Folge zaehlen).
+//  Each round calculates against the state at the END of the previous round, so that
+//  the depth is right (otherwise a follow-on consequence would, depending on the order
+//  of the quests, already count as a direct one).
 //
-//  "Neu" heisst immer: nach der Antwort wahr, VORHER nicht wahr. Was
-//  schon vorher erfuellt war, ist keine Folge dieser Antwort.
+//  "New" always means: true after the reply, NOT true BEFORE. What
+//  was already fulfilled before is not a consequence of this reply.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
@@ -32,13 +32,13 @@ namespace KaansQoL.GespraechsFolgen.Kern
 		public string QuestId;
 		public FolgeArt Art;
 		public int Tiefe;
-		public string BedingungId;   // nur bei Ziel
-		public override string ToString() => $"{Art} {QuestId} (Tiefe {Tiefe}{(BedingungId != null ? ", " + BedingungId : "")})";
+		public string BedingungId;   // only for objectives
+		public override string ToString() => $"{Art} {QuestId} (depth {Tiefe}{(BedingungId != null ? ", " + BedingungId : "")})";
 	}
 
 	public static class FolgenRechner
 	{
-		// Momentaufnahme: Ueberlagerung ueber die echte Welt.
+		// Snapshot: overlay on top of the real world.
 		private sealed class Stand
 		{
 			public readonly Dictionary<string, int> Var = new Dictionary<string, int>();
@@ -59,15 +59,15 @@ namespace KaansQoL.GespraechsFolgen.Kern
 		{
 			var folgen = new List<Folge>();
 			var gemeldet = new HashSet<string>();      // "quest|art|bedingung"
-			var beendet = new HashSet<string>();       // Aufgaben mit Abschluss/Fehlschlag in der Vorhersage
-			var vorher = new Stand();                  // leer = echte Welt
+			var beendet = new HashSet<string>();       // Quests with completion/failure in the prediction
+			var vorher = new Stand();                  // empty = real world
 			var jetzt = new Stand();
 
 			foreach (var kv in profilAenderungen)
 				jetzt.Var[kv.Key] = kv.Value;
 			NachrechnenGruppen(welt, jetzt, profilAenderungen.Keys.ToList());
 
-			// Runde 1 bekommt zusaetzlich die direkten Aufgaben-Aktionen.
+			// Round 1 additionally gets the direct quest actions.
 			var naechste = jetzt.Kopie();
 			var statuswechsel = new List<(string quest, QStatus status)>();
 			foreach (var a in questAktionen)
@@ -105,7 +105,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 					if (IstEnde(st))
 						continue;
 
-					// --- Fehlschlag ---
+					// --- Failure ---
 					if (q.Fehlschlag.Any(b => Wahr(welt, jetzt, b, false) && !Wahr(welt, vorher, b, false)))
 					{
 						if (Melden(folgen, gemeldet, q.Id, FolgeArt.Fehlschlag, tiefe, null))
@@ -116,7 +116,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 						continue;
 					}
 
-					// --- Ziele / Abschluss (nur laufende Aufgaben) ---
+					// --- Objectives / completion (running quests only) ---
 					if (st == QStatus.Gestartet || st == QStatus.Abgabebereit)
 					{
 						var notwendig = q.Ziel.Where(b => b.Notwendig).ToList();
@@ -145,7 +145,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 						}
 					}
 
-					// --- Start / Freischaltung ---
+					// --- Start / unlock ---
 					if (st == QStatus.Gesperrt || st == QStatus.Verfuegbar || st == QStatus.SpaeterVerfuegbar)
 					{
 						var jetztOk = StartErfuellt(welt, jetzt, q);
@@ -169,8 +169,8 @@ namespace KaansQoL.GespraechsFolgen.Kern
 				if (statuswechsel.Count == 0)
 					break;
 
-				// Statuswechsel dieser Runde fuer die naechste Runde uebernehmen,
-				// samt den Variablen, die VisitAPI dabei setzt.
+				// Carry this round's status changes over to the next round,
+				// including the variables VisitAPI sets along with them.
 				foreach (var (quest, status) in statuswechsel)
 				{
 					naechste.Status[quest] = status;
@@ -225,7 +225,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 				welt.Gruppen.Nachrechnen(id, v => VarIn(welt, stand, v), (g, s) => stand.Var[g] = s);
 		}
 
-		// Auswertung einer Bedingung. null = Typ nicht auswertbar.
+		// Evaluation of a condition. null = type not evaluable.
 		private static bool? Auswerten(IWelt welt, Stand stand, Bedingung b)
 		{
 			var ziel = b.Ziele.Count > 0 ? b.Ziele[0] : null;
@@ -246,7 +246,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 			}
 		}
 
-		// Fail-Bedingungen: unbekannte Typen gelten als "nicht ausgeloest".
+		// Fail conditions: unknown types count as "not triggered".
 		private static bool Wahr(IWelt welt, Stand stand, Bedingung b, bool unbekannt)
 		{
 			return Auswerten(welt, stand, b) ?? unbekannt;
@@ -256,8 +256,8 @@ namespace KaansQoL.GespraechsFolgen.Kern
 		{
 			if (welt.BedingungErledigt(q.Id, b.Id) || stand.Abgegeben.Contains(q.Id + "|" + b.Id))
 				return true;
-			// Nur Bedingungen, die rein von Variablen/Status abhaengen, rechnen
-			// wir selbst aus - Level oder Ansehen erfuellen kein Aufgabenziel.
+			// We only evaluate ourselves conditions that depend purely on variables/status
+			// - level or standing do not fulfil a quest objective.
 			if (b.Typ == "GlobalVariableValue" || b.Typ == "Quest")
 				return Auswerten(welt, stand, b) == true;
 			return false;
@@ -265,8 +265,8 @@ namespace KaansQoL.GespraechsFolgen.Kern
 
 		private static bool StartErfuellt(IWelt welt, Stand stand, QuestInfo q)
 		{
-			// Unbekannte Start-Bedingungen blockieren nicht (sie aendern sich
-			// durch ein Gespraech ohnehin nicht).
+			// Unknown start conditions do not block (a conversation does not
+			// change them anyway).
 			if (!q.Start.All(b => Wahr(welt, stand, b, true)))
 				return false;
 			if (q.StartNach.Count > 0)
@@ -283,7 +283,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 				case ">": return ist > soll;
 				case "<": return ist < soll;
 				case "<=": return ist <= soll;
-				default: return ist >= soll;   // ">=" ist Vorgabe im Spiel
+				default: return ist >= soll;   // ">=" is the default in the game
 			}
 		}
 	}

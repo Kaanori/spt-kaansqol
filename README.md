@@ -1,23 +1,23 @@
-# Kaan's QoL (SPT 4.1.6)
+# Kaan's QoL
 
-One BepInEx client plugin plus one small server mod that bundle **twelve former stand-alone quality-of-life mods** and add a new one, **Magazine Swap**. Every module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
+One client plugin plus one small server mod that bundle my **former stand-alone quality-of-life mods** and add new ones such as **Magazine Swap** and **Smooth Sun**. On SPT 5.0 this is the only version of those mods - the stand-alone ones are not continued. Every module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
 
 ## How this mod was made (AI disclosure)
 
 This mod was **programmed by Claude**, an AI assistant made by Anthropic.
 **Kaan was the tester**: Kaan has no programming background, played with the mod
-on SPT 4.1.6, reported what went wrong, and Claude fixed it. No human programmer
+on SPT 5.0.0, reported what went wrong, and Claude fixed it. No human programmer
 has reviewed the code. It is open source so anyone can check it — if you find a
 bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Requirements
 
-- SPT 4.1.6 (EFT 0.16.9). This mod has a client part and a server part; the ZIP contains both.
-- Replaces 12 client mods and 2 server mods (see the table). Remove the old stand-alone DLLs/folders when upgrading.
+- SPT 5.0.0 (EFT 1.3.5.1). This version does not run on SPT 4.1 - see the older releases for that. This mod has a client part and a server part; the ZIP contains both.
+- Replaces the stand-alone mods listed in the table. Remove their old DLLs/folders when upgrading.
 
 ## Installation
 
-1. Download `KaansQoL-1.2.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.0.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -40,28 +40,30 @@ Delete the mod's files from `BepInEx/plugins/` (client part) and `SPT_Runtime/us
 | No Painkiller Filter | KeinSchmerzmittelFilter | No grey screen on painkillers – they still work. |
 | Hack Keycard Doors | KartentuerHacken | Hack keycard doors instead of needing the card. |
 | Lock Doors | TuerAbschliessen | Lock doors behind you, kick in any door, bots stay out. |
-| Icebreaker Heli Without Flare | HeliOhneFackel | Icebreaker's heli extract without a flare. |
-| Belt Slot Fix | GuertelFix | Fixes ghost windows of the Pack 'n' Strap belt slot on bodies. |
 | Map Arrow Tip | PfeilSpitze | DynamicMaps arrows point with their tip at your position. |
 | **Magazine Swap** | *new* | On reload the old magazine goes exactly where the new one came from. |
+| Zone Kills | ZonenKills | A kill counts for zone quests while *you* stand in the zone. |
+| Dialogue Consequences | GespraechsFolgen | Shows below a reply which quests it completes, fails or unlocks. |
+| **Smooth Sun** | *new* | Sunlight and shadows glide instead of jumping. |
 | Golden Star Balm duration (server) | BalsamDauer | The balm's pain/radiation relief lasts longer (default 15 min). |
 | All extracts (server) | AlleAusgaenge | Every extract of every map is always available. |
+| No quest failures (server) | KeinAufgabenFehlschlag | Quests no longer fail by playing (kills, death, reputation, time limits). |
 
-**Works together with** (optional, the matching module switches itself off if the partner is missing): DynamicMaps, Trenchfoot-BeltSlot, Manimal's Icebreaker, ORBIT.
+**Works together with** (optional, the matching module switches itself off if the partner is missing): DynamicMaps, ORBIT, VisitAPI.
 
 | | |
 |---|---|
-| **Tested with** | SPT 4.1.6 (EFT `0.16.9.40743`), BepInEx 5, developed and played on Linux (Proton). The server part also runs on Windows. |
-| **Client** | `KaansQoL.dll` -> `BepInEx/plugins/KaansQoL/` (GUID `com.kaan.qol`, version 1.2.0) |
-| **Server** | `KaansQoL.Server.dll` -> `SPT_Runtime/user/mods/KaansQoL/` (net10, SPT 4.1) |
-| **Optional partners** | DynamicMaps (module 12), Trenchfoot-BeltSlot (module 11), Manimal's Icebreaker (module 10), ORBIT (module 09, only for the bot lock-out) - a module whose partner is missing simply stays off |
+| **Tested with** | SPT 5.0.0 (EFT 1.3.5.1), BepInEx 6, developed and played on Linux (Proton). |
+| **Client** | `KaansQoL.dll` -> `BepInEx/plugins/KaansQoL/` (GUID `com.kaan.qol`) |
+| **Server** | `KaansQoL.Server.dll` -> `SPT_Runtime/user/mods/KaansQoL/` (.NET 10) |
+| **Optional partners** | DynamicMaps (module 12), ORBIT (module 09, only for the bot lock-out) - a module whose partner is missing simply stays off |
 | **License** | MIT |
 
 > **Quick context:** SPT is a purely *offline* version of Escape from Tarkov. Nothing here is meant for BSG's official servers. The hacking/lock/door modules and the sort-in-raid feature change single-player rules only.
 
 ## Modules
 
-Every module is on by default (except where noted). F12 -> sections `01` ... `13`. All settings have English labels and tooltips.
+Every module is on by default (except where noted). F12 -> sections `01` ... `16` (10 and 11 were 4.1-only modules and are gone). All settings have English labels and tooltips.
 
 | F12 section | Module (former mod) | What it does |
 |---|---|---|
@@ -74,13 +76,11 @@ Every module is on by default (except where noted). F12 -> sections `01` ... `13
 | **07 No Painkiller Filter** | KeinSchmerzmittelFilter | Removes the grey desaturation while a painkiller is active; the painkiller itself still works. |
 | **08 Hack Keycard Doors** | KartentuerHacken | Adds **Hack** to locked keycard doors (hack time, range, success chance, label adjustable) and optionally shows only the matching card at the reader. |
 | **09 Lock Doors** | TuerAbschliessen | Adds **Lock** to the door menu (with the key animation and sound), lets you kick in any door, stops bots from kicking in doors, and keeps bots out of doors *you* locked. Optionally also locks doors without a keyhole. |
-| **10 Icebreaker Heli Without Flare** | HeliOhneFackel | The Icebreaker's helicopter exit is called at raid start - no green flare needed. (Cost: set `HeliExfilCost` in the Icebreaker's own config.) Needs Manimal's Icebreaker. Takes effect at the next raid start. |
-| **11 Belt Slot Fix** | GuertelFix | Fixes the corpse view of the Pack 'n' Strap belt slot mod (Trenchfoot-BeltSlot): stale windows of the previous body no longer shine through. Needs Trenchfoot-BeltSlot. |
 | **12 Map Arrow Tip** | PfeilSpitze | DynamicMaps arrows point with their *tip* at your position and rotate around the tip. Needs DynamicMaps. |
 | **13 Magazine Swap** | *new* | See below. |
 | **14 Zone Kills** | ZonenKills | A kill counts for zone quests while *you* stand in the zone, wherever the enemy is. |
-| **15 Dialogue Consequences** | GespraechsFolgen | Shows under each VisitAPI answer which quests it completes, fails or unlocks. Needs VisitAPI. |
-| **16 Smooth Sun** | *new in 1.2.0* | The sunlight and all sun shadows glide every frame between the game's sun updates instead of jumping every 1 s / 0.5 s / 0.1 s (shadow quality Low / Medium / High). Idle on Ultra. Optional own update interval, jump threshold, log line. |
+| **15 Dialogue Consequences** | GespraechsFolgen | Shows below each reply in a trader conversation which quests it completes, fails or unlocks. Known limit: quest flags and variable groups of VisitAPI packs cannot be read with VisitAPI 1.4, so the preview may be incomplete there. |
+| **16 Smooth Sun** | *new* | The sunlight and all sun shadows glide every frame between the game's sun updates instead of jumping every 1 s / 0.5 s / 0.1 s (shadow quality Low / Medium / High). Idle on Ultra. Optional own update interval, jump threshold, log line. |
 
 ### 13 Magazine Swap (new)
 
@@ -101,19 +101,22 @@ How it works (for the curious): a prefix on `Player.FirearmController.ReloadExte
 
 ## Server part (`KaansQoL.Server.dll`)
 
-Replaces the two server mods **BalsamDauer** and **AlleAusgaenge**. Settings live in `user/mods/KaansQoL/config.json` (created on first start; edit and restart the server, no rebuild):
+Replaces the server mods **BalsamDauer**, **AlleAusgaenge** and **KeinAufgabenFehlschlag**. Settings live in `user/mods/KaansQoL/config.json` (created on first start; edit and restart the server, no rebuild):
 
 ```json
 {
   "balsamDuration": { "enabled": true, "minutes": 15, "effects": ["Pain", "RadExposure"] },
-  "allExtracts":    { "enabled": true, "chance": true, "entryPoints": true, "timeWindows": true }
+  "allExtracts":    { "enabled": true, "chance": true, "entryPoints": true, "timeWindows": true, "exceptions": ["E6"] },
+  "noQuestFailures": { "enabled": true, "noFailures": true, "noTimeLimits": true, "includeDailies": true,
+                       "keepStoryBranches": true, "liftSingleRaid": false, "noWaitTimes": false, "exceptions": [] }
 }
 ```
 
 * **balsamDuration** - Golden Star Balm keeps its Pain/RadExposure effects for `minutes` (vanilla 5:50 / 6:40 min). The tiny per-second energy/hydration buffs are deliberately not stretched.
 * **allExtracts** - every extract of every map is always reachable: chance 100 %, all entry points merged, time windows opened (trains stay excluded). `exceptions` (since 1.2.0) lists extract names that are left as they are; default `E6` = Streets "Scav Checkpoint", which sits right next to the Labs transit and would pull you out before you reach the transit door.
+* **noQuestFailures** - quests no longer fail by playing (kills, death, reputation, time limits). Story branches (quest against quest, dialogue choices) are kept on purpose. `liftSingleRaid` and `noWaitTimes` are extras and off by default.
 
-On the first start without a `config.json` the values of the old `user/mods/BalsamDauer/balsam.json` and `user/mods/AlleAusgaenge/ausgaenge.json` are copied over (log line `Migrated N settings from ...`); the old files are never changed or deleted. If you already moved the old server mod folders away, copy `balsam.json` / `ausgaenge.json` into `user/mods/KaansQoL/` before the first start - they are picked up from there too (`installieren.sh` does this). If an old server mod is still installed next to it, a warning is logged (both would apply the same change - harmless but redundant).
+On the first start without a `config.json` the values of the old `user/mods/BalsamDauer/balsam.json` and `user/mods/AlleAusgaenge/ausgaenge.json` are copied over (log line `Migrated N settings from ...`); the old files are never changed or deleted. If you already moved the old server mod folders away, copy `balsam.json` / `ausgaenge.json` into `user/mods/KaansQoL/` before the first start - they are picked up from there too. If an old server mod is still installed next to it, a warning is logged (both would apply the same change - harmless but redundant).
 
 ## Installation
 
@@ -121,8 +124,6 @@ On the first start without a `config.json` the values of the old `user/mods/Bals
 2. Client: copy `KaansQoL.dll` to `BepInEx/plugins/KaansQoL/`.
 3. Server: copy `KaansQoL.Server.dll` to `SPT_Runtime/user/mods/KaansQoL/`.
 4. **If you used the former stand-alone mods, remove them** (see next section). Start game and server.
-
-`installieren.sh` in this folder does steps 1-3 plus the clean-up for the author's own setup; read it before using it elsewhere.
 
 ## Upgrading from the separate mods
 
@@ -141,15 +142,13 @@ On the first start without a `config.json` the values of the old `user/mods/Bals
 | KeinSchmerzmittelFilter | `KeinSchmerzmittelFilter.dll` | `com.kaan.keinschmerzmittelfilter` |
 | KartentuerHacken | `KartentuerHacken.dll` | `com.kaan.kartentuerhacken` |
 | TuerAbschliessen | `TuerAbschliessen.dll` | `com.kaan.tuerabschliessen` |
-| HeliOhneFackel | `HeliOhneFackel.dll` | `kaan.heliohnefackel` |
-| GuertelFix | `GuertelFix.dll` | `com.kaan.guertelfix` |
 | PfeilSpitze | `PfeilSpitze.dll` | `com.kaan.pfeilspitze` |
 | BalsamDauer (server) | `user/mods/BalsamDauer/` | `com.kaan.balsamdauer` |
 | AlleAusgaenge (server) | `user/mods/AlleAusgaenge/` | `com.kaan.alleausgaenge` |
 
 ## Formerly separate mods
 
-These were published (or kept) as individual mods. Their Forge pages stay as they are; this combined mod supersedes them.
+These were published (or kept) as individual mods. Their Forge pages stay as they are for SPT 4.1; this combined mod supersedes them.
 
 | Former mod | Forge page |
 |---|---|
@@ -162,21 +161,12 @@ These were published (or kept) as individual mods. Their Forge pages stay as the
 | TuerAbschliessen (Lock Doors) | https://sp-mod.com/mod/3280/tuerabschliessen-lock-doors |
 | AlleAusgaenge (All Extracts, server) | https://sp-mod.com/mod/3281/alleausgaenge-all-extracts |
 | BalsamDauer (Golden Star Balm Duration, server) | https://sp-mod.com/mod/3282/balsamdauer-golden-star-balm-duration |
-| Sortierknopf, KeinSchmerzmittelFilter, HeliOhneFackel, GuertelFix, PfeilSpitze | never published separately |
-
-## Tests (offline, no game needed)
-
-* `tests/OfflineTest/run.sh` - migration against *copies* of real cfg files, the duplicate guard, Magazine Swap with the game's real inventory classes and item templates (swap position, rollback, size mismatch, pocket rule, backpack rule), and all Harmony patches against the real `Assembly-CSharp`. Changes nothing in the game folder.
-* `tests/ServerConfigTest/run.sh` - the server `config.json` and its migration.
-
-## Notes
-
-* The in-game *notification texts* of some modules (e.g. "Accept All" results, hack progress) are still the original German strings; all F12 labels and tooltips are English.
-* Source comments are German, as in the original mods.
+| Sortierknopf, KeinSchmerzmittelFilter, PfeilSpitze | never published separately |
 
 ## Building from source
 
-Needs the .NET 10 SDK and an SPT 4.1.6 installation to build against.
+Needs the .NET 10 SDK and an SPT 5.0.0 installation (the server DLLs are referenced from there; the client references come from NuGet).
+The DynamicMaps mod must be installed in that folder as well.
 
 ```bash
 ./build.sh             # Linux: build only

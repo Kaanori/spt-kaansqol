@@ -1,22 +1,23 @@
 // ---------------------------------------------------------------
-//  Tastenlisten
+//  Key lists
 //
-//  Drei Listen steuern das Plugin: Startertasten, Doppeltipptasten
-//  und Abbruchtasten. Alle drei stehen als Text in der
-//  Einstellungsdatei ("W, A, S, D, Space") und werden hier in
-//  echte Tasten uebersetzt.
+//  Three lists control the plugin: starter keys, double-tap keys
+//  and cancel keys. All three are stored as text in the
+//  settings file ("W, A, S, D, Space") and are translated here into
+//  real keys.
 //
-//  WARUM NICHT BepInEx' KeyboardShortcut: erstens speichert der
-//  nur EINE Kombination, wir brauchen aber Listen. Zweitens
-//  verlangt sein ModifierKeyTest(), dass ausser der Kombination
-//  KEINE weitere Taste gedrueckt ist - wer beim Tippen Shift oder
-//  die Strafetaste haelt, loest damit nichts aus. Beim Laufen ist
-//  das genau der Normalfall.
+//  WHY NOT BepInEx' KeyboardShortcut: first, it stores
+//  only ONE combination, but we need lists. Second,
+//  its ModifierKeyTest() requires that apart from the combination
+//  NO other key is pressed - anyone holding Shift while typing, or
+//  the strafe key, triggers nothing with it. While walking that is
+//  exactly the normal case.
 //
-//  Hier wird deshalb nur geprueft, was die Kombination wirklich
-//  fordert: Zusatztasten gehalten, Haupttaste neu gedrueckt.
-//  Alles andere darf gleichzeitig passieren.
+//  So here only what the combination really requires
+//  is checked: modifier keys held, main key newly pressed.
+//  Everything else may happen at the same time.
 // ---------------------------------------------------------------
+using BepInEx.Unity.IL2CPP.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -24,7 +25,7 @@ using UnityEngine;
 
 namespace KaansQoL.AutoLaufen
 {
-	// Eine Taste, wahlweise mit Zusatztasten ("LeftControl+W").
+	// A key, optionally with modifier keys ("LeftControl+W").
 	internal struct Tastenkombi
 	{
 		internal KeyCode Haupt;
@@ -37,7 +38,7 @@ namespace KaansQoL.AutoLaufen
 			Zusatz = zusatz ?? new KeyCode[0];
 		}
 
-		// Alle Zusatztasten gehalten und die Haupttaste NEU gedrueckt.
+		// All modifier keys held and the main key NEWLY pressed.
 		internal bool NeuGedrueckt()
 		{
 			if (Haupt == KeyCode.None)
@@ -54,7 +55,7 @@ namespace KaansQoL.AutoLaufen
 			return Input.GetKeyDown(Haupt);
 		}
 
-		// Dasselbe, aber "wird gerade gehalten".
+		// The same, but "is currently held".
 		internal bool Gehalten()
 		{
 			if (Haupt == KeyCode.None)
@@ -87,24 +88,24 @@ namespace KaansQoL.AutoLaufen
 			return bau.ToString();
 		}
 
-		// Lesbarer Name fuer die Anzeige im F12-Menue.
+		// Readable name for display in the F12 menu.
 		internal string Anzeige()
 		{
 			string text = ToString();
 			switch (Haupt)
 			{
 			case KeyCode.Mouse0:
-				return text + "   (Maus links)";
+				return text + "   (left mouse)";
 			case KeyCode.Mouse1:
-				return text + "   (Maus rechts)";
+				return text + "   (right mouse)";
 			case KeyCode.Mouse2:
-				return text + "   (Mausrad-Klick)";
+				return text + "   (wheel click)";
 			case KeyCode.Mouse3:
-				return text + "   (Maus Seitentaste 1)";
+				return text + "   (mouse side button 1)";
 			case KeyCode.Mouse4:
-				return text + "   (Maus Seitentaste 2)";
+				return text + "   (mouse side button 2)";
 			case KeyCode.Space:
-				return text + "   (Leertaste)";
+				return text + "   (space bar)";
 			default:
 				return text;
 			}
@@ -113,9 +114,9 @@ namespace KaansQoL.AutoLaufen
 
 	internal static class Tastenliste
 	{
-		// Alles von Backspace bis Mouse6. Darueber faengt der
-		// Joystick-Wust an (Joystick1Button0 und so weiter), den will
-		// hier niemand versehentlich zugewiesen bekommen.
+		// Everything from Backspace to Mouse6. Above that begins the
+		// joystick jumble (Joystick1Button0 and so on), which nobody
+		// here wants to get assigned by accident.
 		private const int HoechsterCode = 329;
 
 		private static KeyCode[] _alleTasten;
@@ -129,7 +130,7 @@ namespace KaansQoL.AutoLaufen
 			KeyCode.LeftWindows, KeyCode.RightWindows
 		};
 
-		// Alle Tasten, die man zuweisen darf - Tastatur und Maus.
+		// All keys that may be assigned - keyboard and mouse.
 		internal static KeyCode[] Alle()
 		{
 			if (_alleTasten != null)
@@ -161,8 +162,8 @@ namespace KaansQoL.AutoLaufen
 			return false;
 		}
 
-		// "W, A, LeftControl+D" -> drei Eintraege.
-		// Unbekannte Namen werden uebergangen und gemeldet.
+		// "W, A, LeftControl+D" -> three entries.
+		// Unknown names are skipped and reported.
 		internal static List<Tastenkombi> Lesen(string text, Action<string> warnen)
 		{
 			List<Tastenkombi> ergebnis = new List<Tastenkombi>();
@@ -197,8 +198,8 @@ namespace KaansQoL.AutoLaufen
 						heil = false;
 						break;
 					}
-					// Der letzte Teil ist die Haupttaste, alles davor
-					// sind Zusatztasten.
+					// The last part is the main key, everything before it
+					// are modifier keys.
 					if (i == teile.Length - 1)
 					{
 						haupt = taste;
@@ -216,7 +217,7 @@ namespace KaansQoL.AutoLaufen
 			return ergebnis;
 		}
 
-		// Zurueck in Text, so wie er in der Einstellungsdatei steht.
+		// Back into text, as it is written in the settings file.
 		internal static string Schreiben(List<Tastenkombi> liste)
 		{
 			StringBuilder bau = new StringBuilder();

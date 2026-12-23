@@ -1,15 +1,17 @@
 // ---------------------------------------------------------------
-//  Bruecke vom Kern zu den echten Spiel-Typen (EFT.Dialogs).
+//  Bridge from the core to the real game types (EFT.Dialogs).
 //
-//  - SpielQuelle/SpielVorlage/SpielZeile: Dialogvorlagen aus DialogStorage
-//  - SimKontext: ein IDialogContext, der fuer Variablen und Zufall auf
-//    den Schatten-Stand umleitet und alles andere (Aufgaben, Inventar,
-//    Haendler) beim echten Gespraech nachfragt. Damit koennen die
-//    Ausloeser-Bedingungen des Spiels (VariableValue, QuestStatus,
-//    HasItemForHandover ...) unveraendert ausgewertet werden.
+//  - SpielQuelle/SpielVorlage/SpielZeile: dialogue templates from DialogStorage
+//  - SimKontext: an IDialogContext that redirects variables and random to
+//    the shadow state and asks the real conversation for everything else
+//    (quests, inventory, trader). That way the game's
+//    trigger conditions (VariableValue, QuestStatus,
+//    HasItemForHandover ...) can be evaluated unchanged.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
+using Il2CppInterop.Runtime.Injection;
+using SPTushonka.Reflection.Il2Cpp;
 using EFT;
 using EFT.Dialogs;
 using EFT.InventoryLogic;
@@ -18,28 +20,45 @@ using KaansQoL.GespraechsFolgen.Kern;
 
 namespace KaansQoL.GespraechsFolgen
 {
-	internal sealed class SimKontext : IDialogContext
+	// IL2CPP: the game's conditions need a real IL2CPP object with
+	// IDialogContext (+ ISaveStateStorage) - hence an injected class.
+	// ClassInjector registers the interfaces from the C# declaration.
+	internal sealed class SimKontext : Il2CppSystem.Object, IDialogContext
 	{
 		private readonly IDialogContext _echt;
 		public DialogStand Stand;
 
+		public SimKontext(IntPtr pointer) : base(pointer) { }
+
 		public SimKontext(IDialogContext echt, DialogStand stand)
+			: base(ClassInjector.DerivedConstructorPointer<SimKontext>())
 		{
+			ClassInjector.DerivedConstructorBody(this);
 			_echt = echt;
 			Stand = stand;
+			_zufallsgruppe = echt.SelectedRandomGroup;
 		}
 
 		public Profile Profile => _echt.Profile;
-		public Dictionary<MongoID, Profile.TraderInfo> TradersInfo => _echt.TradersInfo;
-		public IReadOnlyDictionary<MongoID, TaskConditionCounter> TaskConditionCounters => _echt.TaskConditionCounters;
-		public List<QuestDataClass> QuestsData => _echt.QuestsData;
-		public Dictionary<ETraderServiceType, GlobalConfiguration.ServiceData> ServicesData => _echt.ServicesData;
+		public Il2CppSystem.Collections.Generic.Dictionary<MongoID, Profile.TraderInfo> TradersInfo => _echt.TradersInfo;
+		public Il2CppSystem.Collections.Generic.IReadOnlyDictionary<MongoID, TaskConditionCounter> TaskConditionCounters => _echt.TaskConditionCounters;
+		public Il2CppSystem.Collections.Generic.IEnumerable<QuestStatusData> QuestsData => _echt.QuestsData;
+		public Il2CppSystem.Collections.Generic.IReadOnlyDictionary<ETraderServiceType, GlobalConfiguration.ServiceData> ServicesData => _echt.ServicesData;
 		public QuestController QuestController => _echt.QuestController;
 		public InventoryController InventoryController => _echt.InventoryController;
 		public Profile.TraderInfo Trader => _echt.Trader;
-		public string SelectedQuestId => _echt.SelectedQuestId;
 		public ETraderServiceType SelectedServiceType => _echt.SelectedServiceType;
 		public string SelectedSubServiceId => _echt.SelectedSubServiceId;
+		public BaseTraderDialog CurrentDialog => _echt.CurrentDialog;
+		// Own copy: the simulation must not change the real dialogue.
+		private int _zufallsgruppe;
+		public int SelectedRandomGroup { get => _zufallsgruppe; set => _zufallsgruppe = value; }
+
+		// Simulation: no conversation window that would need to be locked
+		public void add_OnBlockDialog(Il2CppSystem.Action<bool> value) { }
+		public void remove_OnBlockDialog(Il2CppSystem.Action<bool> value) { }
+		public void SelectSubService(DialogSelectSubServiceAction selectSubServiceAction) { }
+		public void ClearTempData() { }
 
 		public int GetVariableValue(MongoID variableId) => Stand.Lies(variableId.ToString());
 
@@ -50,12 +69,7 @@ namespace KaansQoL.GespraechsFolgen
 		}
 
 		public int GetRandomValue(RandomLineCondition condition) =>
-			Stand.Zufallswert(condition?.VariableName.ToString(), condition?.MaxValue ?? 0);
-
-		public void StartDialog(MongoID traderId, MongoID? entryDialogId = null, ITraderAnimationController animationController = null)
-		{
-			// Simulation startet nie ein echtes Gespraech
-		}
+			Stand.Zufallswert(condition?.VariableName?.ToString(), condition?.MaxValue ?? 0);
 	}
 
 	internal sealed class SpielZeile : IZeile
@@ -88,7 +102,7 @@ namespace KaansQoL.GespraechsFolgen
 			}
 			catch
 			{
-				return false;   // lieber eine Zeile zu wenig als ein Absturz
+				return false;   // better one row too few than a crash
 			}
 		}
 	}
@@ -103,8 +117,9 @@ namespace KaansQoL.GespraechsFolgen
 			Id = t.Id.ToString();
 			HauptVariable = t.MainVariable.ToString();
 			var zeilen = new List<IZeile>();
-			if (t.Lines != null)
-				foreach (var l in t.Lines)
+			var linien = t.Lines;
+			if (linien != null)
+				foreach (var l in linien.Cast<Il2CppSystem.Collections.Generic.IEnumerable<DialogLineTemplate>>().ToManagedList())
 					if (l != null)
 						zeilen.Add(new SpielZeile(l, Wandler.AktionenGemerkt(l), kontext));
 			Zeilen = zeilen;
@@ -119,7 +134,7 @@ namespace KaansQoL.GespraechsFolgen
 			try
 			{
 				var id = Wandler.Mongo(startPunkt);
-				return id.HasValue ? _t.GetStartVariableValue(id.Value) : 0;
+				return id != null ? _t.GetStartVariableValue(id) : 0;
 			}
 			catch
 			{
@@ -145,7 +160,7 @@ namespace KaansQoL.GespraechsFolgen
 			if (_gebaut.TryGetValue(dialogId, out var v))
 				return v;
 			var id = Wandler.Mongo(dialogId);
-			if (!id.HasValue || DialogStorage.Instance == null || !DialogStorage.Instance.TryGetTemplate(id.Value, out var t) || t == null)
+			if (id == null || DialogStorage.Instance == null || !DialogStorage.Instance.TryGetTemplate(id, out var t) || t == null)
 				return null;
 			v = new SpielVorlage(t, _kontext);
 			_gebaut[dialogId] = v;
@@ -155,14 +170,14 @@ namespace KaansQoL.GespraechsFolgen
 
 	internal static class Wandler
 	{
-		private static readonly Dictionary<string, MongoID?> _ids = new Dictionary<string, MongoID?>(StringComparer.Ordinal);
+		private static readonly Dictionary<string, MongoID> _ids = new Dictionary<string, MongoID>(StringComparer.Ordinal);
 
-		// Vorlagenzeilen aus DialogStorage leben das ganze Spiel lang ->
-		// ihre umgewandelten Aktionen merken.
+		// Template rows from DialogStorage live for the whole game ->
+		// remember their converted actions.
 		private static readonly Dictionary<DialogLineTemplate, IReadOnlyList<Aktion>> _aktionen =
 			new Dictionary<DialogLineTemplate, IReadOnlyList<Aktion>>();
 
-		public static MongoID? Mongo(string s)
+		public static MongoID Mongo(string s)
 		{
 			if (string.IsNullOrEmpty(s))
 				return null;
@@ -202,38 +217,40 @@ namespace KaansQoL.GespraechsFolgen
 			return a;
 		}
 
-		public static List<Aktion> Aktionen(IEnumerable<DialogAction> liste)
+		public static List<Aktion> Aktionen(Il2CppSystem.Collections.Generic.IReadOnlyList<DialogAction> liste)
 		{
 			var erg = new List<Aktion>();
 			if (liste == null)
 				return erg;
-			foreach (var a in liste)
+			foreach (var a in liste.Cast<Il2CppSystem.Collections.Generic.IEnumerable<DialogAction>>().ToManagedList())
 			{
-				switch (a)
-				{
-					case DialogSetVariableAction s when s.Variable != null:
-						erg.Add(new SetzeVariable { Id = s.Variable.VariableId.ToString(), Wert = s.Variable.Value, Ort = Ort(s.Variable.Storage) });
-						break;
-					case DialogSwitchDialogAction w:
-						erg.Add(new WechsleDialog { DialogId = w.DialogId.ToString(), StartPunkt = w.SplitterId?.ToString() });
-						break;
-					case DialogQuitAction _:
-					case DialogTradingScreenAction _:
-					case DialogQuestsScreenAction _:
-						erg.Add(new Beenden());
-						break;
-					case DialogAcceptQuestAction q:
-						erg.Add(new NimmQuestAn { QuestId = q.QuestId });
-						break;
-					case DialogFinishQuestAction f:
-						erg.Add(new SchliesseQuestAb { QuestId = f.QuestId });
-						break;
-					case DialogHandoverItemAction h:
-						erg.Add(new GibAb { QuestId = h.QuestId, BedingungId = h.ConditionId?.ToString(), Teilweise = h.PartialHandover });
-						break;
-				}
+				if (a == null)
+					continue;
+				// IL2CPP: the list returns the base type - real class via TryCast
+				DialogSetVariableAction s;
+				DialogSwitchDialogAction w;
+				DialogAcceptQuestAction q;
+				DialogFinishQuestAction f;
+				DialogHandoverItemAction h;
+				if ((s = a.TryCast<DialogSetVariableAction>()) != null && s.Variable != null)
+					erg.Add(new SetzeVariable { Id = s.Variable.VariableId.ToString(), Wert = s.Variable.Value, Ort = Ort(s.Variable.Storage) });
+				else if ((w = a.TryCast<DialogSwitchDialogAction>()) != null)
+					erg.Add(new WechsleDialog { DialogId = w.DialogId.ToString(), StartPunkt = Text(w.SplitterId) });
+				else if (a.TryCast<DialogQuitAction>() != null
+				         || a.TryCast<DialogTradingScreenAction>() != null
+				         || a.TryCast<DialogQuestsScreenAction>() != null)
+					erg.Add(new Beenden());
+				else if ((q = a.TryCast<DialogAcceptQuestAction>()) != null)
+					erg.Add(new NimmQuestAn { QuestId = q.QuestId });
+				else if ((f = a.TryCast<DialogFinishQuestAction>()) != null)
+					erg.Add(new SchliesseQuestAb { QuestId = f.QuestId });
+				else if ((h = a.TryCast<DialogHandoverItemAction>()) != null)
+					erg.Add(new GibAb { QuestId = h.QuestId, BedingungId = Text(h.ConditionId), Teilweise = h.PartialHandover });
 			}
 			return erg;
 		}
+
+		private static string Text(Il2CppSystem.Nullable<MongoID> id) =>
+			id != null && id.HasValue ? id.Value.ToString() : null;
 	}
 }

@@ -1,28 +1,31 @@
 // ---------------------------------------------------------------
-//  Holt einmal pro Spielstart (nach dem Login) drei Tabellen vom Server.
-//  Alle drei Abfragen sind rein lesend:
+//  Fetches three tables from the server once per game start (after login).
+//  All three requests are purely read-only:
 //
-//    /gespraechsfolgen/quests     - unser Server-Teil: Bedingungen ALLER
-//                                   Aufgaben (auch gesperrter)
+//    /gespraechsfolgen/quests     - our server part: conditions of ALL
+//                                   quests (including locked ones)
 //    /visitapi/quest/flags        - VisitAPI: autoStart, autoFinish,
 //                                   startAfter, setVariables, chapter ...
-//    /visitapi/variable/groups    - VisitAPI: Gruppen-Variablen (Summen)
+//    /visitapi/variable/groups    - VisitAPI: group variables (sums)
 //
-//  Fehlt unser Server-Teil, nehmen wir die Aufgaben, die der Client
-//  ohnehin kennt (QuestController). Dann fehlen nur Vorhersagen fuer
-//  Aufgaben, die noch gar nicht sichtbar sind (Freischaltungen).
+//  If our server part is missing, we take the quests the client
+//  knows anyway (QuestController). Then only predictions for
+//  quests that are not visible yet (unlocks) are missing.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Comfort.Common;
 using EFT;
 using EFT.Quests;
 using KaansQoL.GespraechsFolgen.Kern;
-using Newtonsoft.Json.Linq;
-using SPT.Common.Http;
+using SPTushonka.Common.Http;
+using SPTushonka.Reflection.Il2Cpp;
 
 namespace KaansQoL.GespraechsFolgen
 {
@@ -41,7 +44,7 @@ namespace KaansQoL.GespraechsFolgen
 		private static Dictionary<string, Kennzeichen> _kennzeichen;
 		private static VariablenGruppen _gruppen = new VariablenGruppen();
 
-		// Version der geladenen Daten -> Zwischenspeicher in Anzeige.cs
+		// Version of the loaded data -> cache in Anzeige.cs
 		internal static int Stand;
 
 		private static Dictionary<string, QuestInfo> _gemischt;
@@ -52,7 +55,7 @@ namespace KaansQoL.GespraechsFolgen
 		public static bool Laedt => _laedt;
 		public static VariablenGruppen Gruppen => _gruppen;
 
-		// Zuletzt gebaute Aufgabenliste (fuer Namen-Ersatz)
+		// Last built quest list (for name replacement)
 		public static Dictionary<string, QuestInfo> Letzte => _gemischt;
 
 		public static bool SitzungDa()
@@ -104,7 +107,7 @@ namespace KaansQoL.GespraechsFolgen
 			});
 		}
 
-		private static T Abfrage<T>(string pfad, Func<JToken, T> lesen) where T : class
+		private static T Abfrage<T>(string pfad, Func<JsonNode, T> lesen) where T : class
 		{
 			for (var versuch = 1; versuch <= 3; versuch++)
 			{
@@ -113,12 +116,17 @@ namespace KaansQoL.GespraechsFolgen
 					var text = RequestHandler.PostJson(pfad, "{}");
 					if (string.IsNullOrEmpty(text))
 						return null;
-					var daten = JObject.Parse(text)["data"];
-					return daten == null || daten.Type == JTokenType.Null ? null : lesen(daten);
+					var wurzel = JsonNode.Parse(text, null, new JsonDocumentOptions
+					{
+						CommentHandling = JsonCommentHandling.Skip,
+						AllowTrailingCommas = true,
+					}) as JsonObject;
+					var daten = wurzel?["data"];
+					return daten == null ? null : lesen(daten);
 				}
-				catch (Newtonsoft.Json.JsonException)
+				catch (JsonException)
 				{
-					return null;   // Route unbekannt -> keine JSON-Antwort
+					return null;   // Route unknown -> no JSON response
 				}
 				catch (Exception e)
 				{
@@ -134,14 +142,14 @@ namespace KaansQoL.GespraechsFolgen
 		}
 
 		// ---- /gespraechsfolgen/quests ----
-		private static Dictionary<string, QuestInfo> ServerLesen(JToken daten)
+		private static Dictionary<string, QuestInfo> ServerLesen(JsonNode daten)
 		{
-			if (!(daten is JObject o))
+			if (!(daten is JsonObject o))
 				return null;
 			var d = new Dictionary<string, QuestInfo>(StringComparer.Ordinal);
-			foreach (var p in o.Properties())
+			foreach (var p in o)
 			{
-				var q = new QuestInfo { Id = p.Name, Haendler = (string)p.Value["t"] };
+				var q = new QuestInfo { Id = p.Key, Haendler = Str(p.Value["t"]) };
 				q.Start = Bedingungen(p.Value["s"]);
 				q.Ziel = Bedingungen(p.Value["f"]);
 				q.Fehlschlag = Bedingungen(p.Value["x"]);
@@ -150,34 +158,58 @@ namespace KaansQoL.GespraechsFolgen
 			return d;
 		}
 
-		private static List<Bedingung> Bedingungen(JToken t)
+		private static List<Bedingung> Bedingungen(JsonNode t)
 		{
 			var l = new List<Bedingung>();
-			if (!(t is JArray a))
+			if (!(t is JsonArray a))
 				return l;
-			foreach (var b in a.OfType<JObject>())
+			foreach (var b in a.OfType<JsonObject>())
 			{
 				l.Add(new Bedingung
 				{
-					Id = (string)b["i"],
-					Typ = (string)b["c"] ?? "",
-					Notwendig = (bool?)b["n"] ?? true,
-					Ziele = (b["z"] as JArray)?.Select(x => (string)x).Where(x => !string.IsNullOrEmpty(x)).ToList() ?? new List<string>(),
-					Wert = (double?)b["v"] ?? 0,
-					Vergleich = (string)b["m"] ?? ">=",
-					Status = (b["st"] as JArray)?.Select(x => (int)x).ToList() ?? new List<int>(),
+					Id = Str(b["i"]),
+					Typ = Str(b["c"]) ?? "",
+					Notwendig = b["n"] == null || Zahl(b["n"]) != 0,
+					Ziele = Texte(b["z"]) ?? new List<string>(),
+					Wert = b["v"] == null ? 0 : Zahl(b["v"]),
+					Vergleich = Str(b["m"]) ?? ">=",
+					Status = (b["st"] as JsonArray)?.Select(x => Convert.ToInt32(Zahl(x))).ToList() ?? new List<int>(),
 				});
 			}
 			return l;
 		}
 
-		// ---- /visitapi/quest/flags ----
-		private static Dictionary<string, Kennzeichen> KennzeichenLesen(JToken daten)
+		// Values as with the former Newtonsoft conversions
+		private static string Str(JsonNode t)
 		{
-			if (!(daten is JObject o))
+			if (t == null)
+				return null;
+			return t.GetValueKind() == JsonValueKind.String ? t.GetValue<string>() : t.ToJsonString();
+		}
+
+		private static double Zahl(JsonNode t)
+		{
+			switch (t.GetValueKind())
+			{
+				case JsonValueKind.True: return 1;
+				case JsonValueKind.False: return 0;
+				case JsonValueKind.String:
+					var s = t.GetValue<string>();
+					return bool.TryParse(s, out var b) ? (b ? 1 : 0) : double.Parse(s, CultureInfo.InvariantCulture);
+				default: return t.GetValue<double>();
+			}
+		}
+
+		private static List<string> Texte(JsonNode t) =>
+			(t as JsonArray)?.Select(Str).Where(x => !string.IsNullOrEmpty(x)).ToList();
+
+		// ---- /visitapi/quest/flags ----
+		private static Dictionary<string, Kennzeichen> KennzeichenLesen(JsonNode daten)
+		{
+			if (!(daten is JsonObject o))
 				return null;
 			var d = new Dictionary<string, Kennzeichen>(StringComparer.Ordinal);
-			foreach (var p in o.Properties())
+			foreach (var p in o)
 			{
 				try
 				{
@@ -190,40 +222,40 @@ namespace KaansQoL.GespraechsFolgen
 						Versteckt = Wahr(v["hidden"]),
 					};
 					var sa = v["startAfter"];
-					if (sa is JArray sl)
-						k.StartNach = sl.Select(x => (string)x).Where(x => !string.IsNullOrEmpty(x)).ToList();
-					else if (sa != null && sa.Type == JTokenType.String)
-						k.StartNach = new List<string> { (string)sa };
-					if (v["setVariables"] is JObject sv)
-						foreach (var st in sv.Properties())
-							if (st.Value is JObject vars)
-								k.SetztVariablen[st.Name] = vars.Properties()
-									.Where(x => x.Value.Type == JTokenType.Integer || x.Value.Type == JTokenType.Float)
-									.ToDictionary(x => x.Name, x => (int)x.Value);
-					d[p.Name] = k;
+					if (sa is JsonArray)
+						k.StartNach = Texte(sa);
+					else if (sa != null && sa.GetValueKind() == JsonValueKind.String)
+						k.StartNach = new List<string> { sa.GetValue<string>() };
+					if (v["setVariables"] is JsonObject sv)
+						foreach (var st in sv)
+							if (st.Value is JsonObject vars)
+								k.SetztVariablen[st.Key] = vars
+									.Where(x => x.Value != null && x.Value.GetValueKind() == JsonValueKind.Number)
+									.ToDictionary(x => x.Key, x => Convert.ToInt32(Zahl(x.Value)));
+					d[p.Key] = k;
 				}
 				catch
 				{
-					// einzelne kaputte Eintraege ueberspringen
+					// skip individual broken entries
 				}
 			}
 			return d;
 		}
 
-		private static bool Wahr(JToken t) => t != null && t.Type == JTokenType.Boolean && (bool)t;
+		private static bool Wahr(JsonNode t) => t != null && t.GetValueKind() == JsonValueKind.True;
 
 		// ---- /visitapi/variable/groups ----
-		private static VariablenGruppen GruppenLesen(JToken daten)
+		private static VariablenGruppen GruppenLesen(JsonNode daten)
 		{
-			if (!(daten is JArray a))
+			if (!(daten is JsonArray a))
 				return null;
 			var g = new VariablenGruppen();
-			foreach (var e in a.OfType<JObject>())
-				g.Hinzufuegen((string)e["id"], (e["variables"] as JArray)?.Select(x => (string)x).Where(x => !string.IsNullOrEmpty(x)).ToList());
+			foreach (var e in a.OfType<JsonObject>())
+				g.Hinzufuegen(Str(e["id"]), Texte(e["variables"]));
 			return g;
 		}
 
-		// ---- Zusammenfuehren: Server-Vorlagen + Client-Aufgaben + Kennzeichen ----
+		// ---- Merge: server templates + client quests + flags ----
 		public static Dictionary<string, QuestInfo> Quests(QuestController qc)
 		{
 			var client = new List<Quest>();
@@ -234,7 +266,7 @@ namespace KaansQoL.GespraechsFolgen
 			}
 			catch
 			{
-				// Aufgabenbuch gerade im Umbau - dann eben ohne
+				// Quest book currently being rebuilt - then just without it
 			}
 
 			if (_gemischt != null && _gemischtStand == Stand && _gemischtClientAnzahl == client.Count)
@@ -255,7 +287,7 @@ namespace KaansQoL.GespraechsFolgen
 				}
 				catch
 				{
-					// einzelne Aufgabe ueberspringen
+					// skip individual quest
 				}
 			}
 
@@ -278,7 +310,7 @@ namespace KaansQoL.GespraechsFolgen
 			return d;
 		}
 
-		// Ersatz ohne Server-Teil: Bedingungen aus der Client-Vorlage
+		// Fallback without server part: conditions from the client template
 		private static QuestInfo AusClient(Quest q)
 		{
 			var qi = new QuestInfo { Id = q.Id, Haendler = q.Template.TraderId };
@@ -308,32 +340,40 @@ namespace KaansQoL.GespraechsFolgen
 					Wert = b.value,
 					Vergleich = Vergleich(b.compareMethod),
 				};
-				switch (b)
+				// IL2CPP: the list returns the base type - real class via TryCast
+				ConditionGlobalVariableValue g;
+				ConditionQuest cq;
+				ConditionTraderLoyalty tl;
+				ConditionTraderStanding ts;
+				if ((g = b.TryCast<ConditionGlobalVariableValue>()) != null)
 				{
-					case ConditionGlobalVariableValue g:
 						neu.Typ = "GlobalVariableValue";
 						neu.Ziele.Add(g.target);
-						break;
-					case ConditionQuest cq:
+				}
+				else if ((cq = b.TryCast<ConditionQuest>()) != null)
+				{
 						neu.Typ = "Quest";
 						neu.Ziele.Add(cq.target);
 						if (cq.statuses != null)
 							neu.Status = cq.statuses.Select(s => (int)s).ToList();
-						break;
-					case ConditionLevel _:
+				}
+				else if (b.TryCast<ConditionLevel>() != null)
+				{
 						neu.Typ = "Level";
-						break;
-					case ConditionTraderLoyalty tl:
+				}
+				else if ((tl = b.TryCast<ConditionTraderLoyalty>()) != null)
+				{
 						neu.Typ = "TraderLoyalty";
 						neu.Ziele.Add(tl.target);
-						break;
-					case ConditionTraderStanding ts:
+				}
+				else if ((ts = b.TryCast<ConditionTraderStanding>()) != null)
+				{
 						neu.Typ = "TraderStanding";
 						neu.Ziele.Add(ts.target);
-						break;
-					default:
-						neu.Typ = b.GetType().Name;
-						break;
+				}
+				else
+				{
+					neu.Typ = b.GetIl2CppType().Name;
 				}
 				l.Add(neu);
 			}

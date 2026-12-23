@@ -1,28 +1,28 @@
 // ---------------------------------------------------------------
-//  Balsam-Dauer  (frueher eigener Server-Mod BalsamDauer)
+//  Balm duration  (formerly its own server mod BalsamDauer)
 //
-//  Setzt beim Serverstart die Wirkungsdauer des Goldstern-Balsams
-//  (golden_star_balm) auf einen einstellbaren Wert. Standard: 15 min.
+//  At server start, sets the effect duration of the Golden Star balm
+//  (golden_star_balm) to a configurable value. Default: 15 min.
 //
-//  Ab Werk haelt der Balsam
-//      Schmerz (Pain)          350 s  = 5:50 min
-//      Strahlung (RadExposure) 400 s  = 6:40 min
-//  Beide werden auf die eingestellte Dauer gehoben.
+//  Out of the box the balm lasts
+//      Pain (Pain)                350 s  = 5:50 min
+//      Radiation (RadExposure)    400 s  = 6:40 min
+//  Both are raised to the configured duration.
 //
-//  Warum ein eigener Mod:
-//  SVM kennt keine Effektdauern einzelner Gegenstaende - im ganzen
-//  Vorgabensatz steht dazu nichts. Und die Datenbank direkt anfassen
-//  geht seit SPT 4.1 nicht mehr: sie ist pruefsummengesichert, eine
-//  geaenderte items.json bricht den Serverstart ab. Mods duerfen
-//  dieselbe Tabelle zur Laufzeit aendern - dafuer sind sie da.
+//  Why a separate mod:
+//  SVM knows no effect durations of individual items - the whole
+//  preset set contains nothing about it. And touching the database
+//  directly no longer works since SPT 4.1: it is checksum-protected, a
+//  modified items.json aborts the server start. Mods are allowed to
+//  change the same table at runtime - that is what they are for.
 //
-//  Absichtlich NICHT angefasst: die drei StimulatorBuffs des Balsams
-//  (BuffsGoldenStarBalm, je 5 s). Das sind +1 Energie und +1 Fluessig-
-//  keit PRO SEKUNDE - auf 15 min gezogen waeren das +900 Energie und
-//  +900 Fluessigkeit aus einem Balsam. Die 5 s sind hier kein Tippfehler
-//  von BSG, sondern die Art, wie die Aufnahme verrechnet wird.
+//  Deliberately NOT touched: the balm's three StimulatorBuffs
+//  (BuffsGoldenStarBalm, 5 s each). These are +1 energy and +1 hydra-
+//  tion PER SECOND - stretched to 15 min that would be +900 energy and
+//  +900 hydration from one balm. The 5 s are not a typo by BSG
+//  here, but the way the intake is accounted for.
 //
-//  Die Dauer steht in config.json (balsamDuration.minutes).
+//  The duration is in config.json (balsamDuration.minutes).
 // ---------------------------------------------------------------
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Enums;
@@ -32,7 +32,7 @@ namespace KaansQoL.Server;
 
 internal static class BalsamDauer
 {
-	// Goldstern-Balsam ("Zvezdochka"), Vorlagen-ID aus templates/items.json.
+	// Golden Star balm ("Zvezdochka"), template ID from templates/items.json.
 	private const string BalsamId = "5751a89d24597722aa0e8db0";
 
 	public static void Anwenden(ISptLogger<KaansQoLServer> logger, TemplateTable vorlagen, BalsamEinstellungen einst)
@@ -42,7 +42,7 @@ internal static class BalsamDauer
 
 		if (minuten <= 0)
 		{
-			logger.Info("[Balsam-Dauer] minutes <= 0 - nothing to do.");
+			logger.Info("[Balm Duration] minutes <= 0 - nothing to do.");
 			return;
 		}
 
@@ -50,16 +50,16 @@ internal static class BalsamDauer
 
 		if (!vorlagen.Items.TryGetValue(BalsamId, out var balsam))
 		{
-			logger.Warning($"[Balsam-Dauer] Vorlage {BalsamId} nicht gefunden - "
-			               + "hat sich die ID geaendert?");
+			logger.Warning($"[Balm Duration] Template {BalsamId} not found - "
+			               + "has the ID changed?");
 			return;
 		}
 
 		var schaden = balsam.Properties?.EffectsDamage;
 		if (schaden is null || schaden.Count == 0)
 		{
-			logger.Warning("[Balsam-Dauer] Der Balsam hat keine effects_damage - "
-			               + "nichts zu aendern.");
+			logger.Warning("[Balm Duration] The balm has no effects_damage - "
+			               + "nothing to change.");
 			return;
 		}
 
@@ -69,30 +69,30 @@ internal static class BalsamDauer
 		{
 			if (!Enum.TryParse<DamageEffectType>(name, ignoreCase: true, out var art))
 			{
-				logger.Warning($"[Balsam-Dauer] Unbekannter Effekt \"{name}\" in "
-				               + "config.json - uebersprungen.");
+				logger.Warning($"[Balm Duration] Unknown effect \"{name}\" in "
+				               + "config.json - skipped.");
 				continue;
 			}
 
 			if (!schaden.TryGetValue(art, out var eigenschaften))
 			{
-				logger.Warning($"[Balsam-Dauer] Der Balsam hat keinen Effekt {art} - "
-				               + "uebersprungen.");
+				logger.Warning($"[Balm Duration] The balm has no effect {art} - "
+				               + "skipped.");
 				continue;
 			}
 
-			var vorher = eigenschaften.Duration ?? 0;
+			var vorher = eigenschaften.Duration;
 			eigenschaften.Duration = sekunden;
 			geaendert.Add($"{art} {vorher:0} s -> {sekunden:0} s");
 		}
 
 		if (geaendert.Count == 0)
 		{
-			logger.Warning("[Balsam-Dauer] Kein einziger Effekt geaendert.");
+			logger.Warning("[Balm Duration] Not a single effect changed.");
 			return;
 		}
 
-		logger.Success($"[Balsam-Dauer] Goldstern-Balsam auf {minuten} min: "
+		logger.Success($"[Balm Duration] Golden Star balm set to {minuten} min: "
 		               + string.Join(", ", geaendert) + ".");
 	}
 }

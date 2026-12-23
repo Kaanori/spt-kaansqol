@@ -1,43 +1,45 @@
 // ---------------------------------------------------------------
-//  Kein Schmerzmittel-Filter (No Painkiller Desaturation)
+//  No painkiller filter (No Painkiller Desaturation)
 //
-//  Nimmt Schmerzmitteln die grauen, entsaettigten Farben. Das
-//  Schmerzmittel selbst wirkt unveraendert.
+//  Takes the grey, desaturated colours away from painkillers. The
+//  painkiller itself works unchanged.
 //
-//  WO DER EFFEKT ENTSTEHT: EffectsController haengt an der Kamera
-//  und hoert nur zu, welche Gesundheits-Effekte starten und enden.
-//  Fuer IPainKiller legt Init() einen eigenen Sammler an:
+//  WHERE THE EFFECT ARISES: EffectsController is attached to the camera
+//  and only listens to which health effects start and end.
+//  For IPainKiller, Init() creates its own accumulator:
 //
 //      new DesaturateMaskAccumulator(this, cc_Sharpen_0, typeof(IPainKiller))
 //
-//  Solange ein Schmerzmittel laeuft, schiebt dessen UpdateAmount()
-//  jedes Bild MaskDesaturate Richtung 1 (0,5 pro Sekunde) und den
-//  Radius der Maske von 1 auf 0,325 (0,2 pro Sekunde). CC_Sharpen
-//  bzw. DesaturateEffect reichen beides als _desatMask/_radius an
-//  den Shader weiter. Niemand sonst schreibt MaskDesaturate, und
-//  kein anderer Gesundheits-Effekt laeuft ueber diesen Sammler.
+//  While a painkiller is active, its UpdateAmount()
+//  pushes MaskDesaturate towards 1 every frame (0.5 per second) and the
+//  radius of the mask from 1 to 0.325 (0.2 per second). CC_Sharpen
+//  or DesaturateEffect pass both on to the shader as
+//  _desatMask/_radius. Nobody else writes MaskDesaturate, and
+//  no other health effect runs through this accumulator.
 //
-//  WAS HIER PASSIERT: Ein Prefix vor UpdateAmount() biegt nur die
-//  beiden Zielwerte auf den Ruhezustand um, also auf das, was der
-//  Sammler auch ohne Schmerzmittel anstrebt. Die Bewegung dorthin
-//  macht das Spiel selbst, darum blendet das Einschalten mitten im
-//  Raid weich aus und nichts bleibt haengen.
+//  WHAT HAPPENS HERE: a prefix before UpdateAmount() only redirects the
+//  two target values to the idle state, that is, to what the
+//  accumulator aims for without painkillers as well. The movement there
+//  is done by the game itself, so switching on in the middle of a
+//  raid fades out smoothly and nothing gets stuck.
 //
-//  WARUM NICHT WEITER OBEN:
-//  - Effekt nicht starten (ActiveHealthController): dann gaebe es
-//    keine Schmerzfreiheit.
-//  - EffectsController.OnEffectStarted abfangen: dann fehlt der
-//    Effekt auch im CC_RadialBlurAccumulator, und der ist es, der
-//    unter Schmerzmittel den Schmerz-Weichzeichner abschaltet.
-//  - DesaturateMaskAccumulator.AddEffect abfangen: wirkt nicht live,
-//    ein laufender Effekt bliebe drin.
-//  - CC_Sharpen/DesaturateEffect anfassen: dort sitzen auch die
-//    Wetter- und die Erschoepfungs-Entsaettigung.
+//  WHY NOT FURTHER UP:
+//  - Not starting the effect (ActiveHealthController): then there would
+//    be no freedom from pain.
+//  - Intercepting EffectsController.OnEffectStarted: then the
+//    effect is also missing in the CC_RadialBlurAccumulator, and that is the one
+//    that switches off the pain blur under painkillers.
+//  - Intercepting DesaturateMaskAccumulator.AddEffect: does not work live,
+//    a running effect would stay in.
+//  - Touching CC_Sharpen/DesaturateEffect: that is also where the
+//    weather and exhaustion desaturation sit.
 //
-//  NICHT BETROFFEN: HealthDesaturate (DesaturateAccumulator, leichte
-//  Entsaettigung bei Erschoepfung) ist ein eigener Wert im selben
-//  Shader und hat nichts mit Schmerzmitteln zu tun.
+//  NOT AFFECTED: HealthDesaturate (DesaturateAccumulator, slight
+//  desaturation from exhaustion) is its own value in the same
+//  shader and has nothing to do with painkillers.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System;
 using BepInEx;
 using BepInEx.Configuration;
@@ -58,12 +60,12 @@ namespace KaansQoL.KeinSchmerzmittelFilter
 
 		public override string AlteGuid => "com.kaan.keinschmerzmittelfilter";
 
-		// Beim Ausschalten rechnet der Patch den Zustand selbst zurueck (siehe unten).
+		// On switching off, the patch calculates the state back itself (see below).
 		public override bool PatchBleibtBeiAus => true;
 
 		public override string AlterName => "KeinSchmerzmittelFilter";
 
-		// Die alte cfg hatte nur "1. General / Enabled".
+		// The old cfg only had "1. General / Enabled".
 		public override MigRow[] Umzug => new[]
 		{
 			new MigRow("1. General", "Enabled", "Enabled")
@@ -74,9 +76,8 @@ namespace KaansQoL.KeinSchmerzmittelFilter
 			Modul.Eingeschaltet = Enabled;
 		}
 
-		public override void Apply(Harmony h)
-		{
-			h.PatchAll(typeof(MaskenZielPatch));
+		public override void Apply(){
+			Aktivieren(new MaskenZielPatch());
 		}
 	}
 
@@ -87,13 +88,16 @@ namespace KaansQoL.KeinSchmerzmittelFilter
 		internal static ConfigEntry<bool> Eingeschaltet;
 	}
 
-	[HarmonyPatch(typeof(EffectsController.DesaturateMaskAccumulator),
-		nameof(EffectsController.DesaturateMaskAccumulator.UpdateAmount))]
-	internal static class MaskenZielPatch
+	internal class MaskenZielPatch : ModulePatch
 	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(EffectsController.DesaturateMaskAccumulator), nameof(EffectsController.DesaturateMaskAccumulator.UpdateAmount));
+		}
+
 		private static bool _fehlerGemeldet;
 
-		[HarmonyPrefix]
+		[PatchPrefix]
 		private static void Vorher(EffectsController.DesaturateMaskAccumulator __instance)
 		{
 			try
@@ -102,10 +106,10 @@ namespace KaansQoL.KeinSchmerzmittelFilter
 				{
 					__instance.MaxEffectValue = 0f;
 					__instance._desaturateRadius = __instance._maxDesaturateRadius;
-					// Das Ende EINES von zwei Schmerzmitteln setzt diese Marke.
-					// Bei Maske 0 wuerde UpdateAmount den Sammler dann abschalten,
-					// obwohl noch eins laeuft, und das Ausschalten des Mods bliebe
-					// bis zum naechsten Schmerzmittel ohne Wirkung.
+					// The end of ONE of two painkillers sets this flag.
+					// At mask 0, UpdateAmount would then switch the accumulator off
+					// although one is still running, and switching off the mod would have
+					// no effect until the next painkiller.
 					if (__instance.ActiveEffects.Count > 0)
 					{
 						__instance._restoreDesaturateMask = false;
@@ -113,9 +117,9 @@ namespace KaansQoL.KeinSchmerzmittelFilter
 				}
 				else if (__instance.MaxEffectValue == 0f && __instance.ActiveEffects.Count > 0)
 				{
-					// Gerade ausgeschaltet: Das Spiel rechnet seine Ziele neu aus.
-					// Ohne diesen Mod gibt es diesen Zustand nicht, sonst laeuft
-					// hier also nichts.
+					// Just switched off: the game recalculates its targets.
+					// Without this mod this state does not exist, otherwise nothing
+					// runs here.
 					__instance.UpdateMaxEffectValue();
 				}
 			}

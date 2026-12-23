@@ -1,24 +1,26 @@
 // ---------------------------------------------------------------
-//  Alles Annehmen  -  SPT 4.1.6
+//  Accept everything  -  SPT 4.1.6
 //
-//  Ein Knopf im Nachrichtenfenster, der ALLE Anhaenge von ALLEN
-//  Haendlern einsammelt und direkt ins Versteck legt. Kein
-//  Uebergabefenster, kein Ziehen mit der Maus, kein Haendler-fuer-
-//  Haendler-Durchklicken.
+//  A button in the messages window that collects ALL attachments from ALL
+//  traders and puts them straight into the stash. No
+//  transfer window, no dragging with the mouse, no clicking
+//  through trader by trader.
 //
-//  Wie das Spiel es selbst macht (nachgesehen im dekompilierten
-//  Assembly-CSharp von SPT 4.1.6):
+//  How the game does it itself (looked up in the decompiled
+//  Assembly-CSharp of SPT 4.1.6):
 //    ChatScreen.TransferAll(dialog)
-//      -> SocialNetwork.AllAttachmentsFromDialog(id, cb)   holt die
-//         Nachrichten eines Gespraechs mit ihren Anhaengen vom Server
-//      -> ChatScreen.ProcessRewards(...)                   sortiert
-//         Aufgabengegenstaende / normale Gegenstaende / Profilboni
-//      -> TransferItemsScreen.TransferAllItems()           schiebt
-//         jeden Gegenstand mit QuickFindAppropriatePlace +
-//         TryRunNetworkTransaction ins Versteck
-//  Diese Mod macht genau dasselbe, nur ueber alle Gespraeche hinweg
-//  und ohne die Fenster dazwischen.
+//      -> SocialNetwork.AllAttachmentsFromDialog(id, cb)   fetches the
+//         messages of a dialogue with their attachments from the server
+//      -> ChatScreen.ProcessRewards(...)                   sorts
+//         quest items / normal items / profile bonuses
+//      -> TransferItemsScreen.TransferAllItems()           pushes
+//         each item into the stash with QuickFindAppropriatePlace +
+//         TryRunNetworkTransaction
+//  This mod does exactly the same, only across all dialogues
+//  and without the windows in between.
 // ---------------------------------------------------------------
+using BepInEx.Unity.IL2CPP.Configuration;
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -27,6 +29,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using EFT.UI.Chat;
 using HarmonyLib;
+using Il2CppInterop.Runtime.Injection;
 using UnityEngine;
 
 namespace KaansQoL.AllesAnnehmen
@@ -74,10 +77,15 @@ namespace KaansQoL.AllesAnnehmen
 				"Clears the green unread counters at the end.");
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			h.PatchAll(typeof(AnhangKnopfPatch));
-			h.PatchAll(typeof(NachrichtenfensterPatch));
+			// Register with IL2CPP before the first GetComponent<Tastenwaechter>.
+			if (!ClassInjector.IsTypeRegisteredInIl2Cpp<Bedienteil.Tastenwaechter>())
+			{
+				ClassInjector.RegisterTypeInIl2Cpp<Bedienteil.Tastenwaechter>();
+			}
+			Aktivieren(new AnhangKnopfPatch());
+			Aktivieren(new NachrichtenfensterPatch());
 		}
 	}
 
@@ -85,7 +93,7 @@ namespace KaansQoL.AllesAnnehmen
 	{
 		internal static ManualLogSource Log => KaansQoL.Plugin.Log;
 
-		// Frueherer Name im Quelltext der Einzel-Mod.
+		// Former name in the source of the standalone mod.
 		internal static ManualLogSource Protokoll => KaansQoL.Plugin.Log;
 
 		internal static ConfigEntry<bool> An;
@@ -98,19 +106,23 @@ namespace KaansQoL.AllesAnnehmen
 	}
 
 	/// <summary>
-	/// Biegt den spieleigenen Anhang-Knopf um. ChatScreen.TransferAll
-	/// holt normalerweise nur EIN Gespraech ab und oeffnet danach das
-	/// Uebergabefenster - wir machen daraus "alle, direkt ins Versteck".
+	/// Redirects the game's own attachment button. ChatScreen.TransferAll
+	/// normally fetches only ONE dialogue and then opens the
+	/// transfer window - we turn it into "all, straight into the stash".
 	/// </summary>
-	[HarmonyPatch(typeof(ChatScreen), "TransferAll")]
-	internal static class AnhangKnopfPatch
+	internal class AnhangKnopfPatch : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(ChatScreen), "TransferAll");
+		}
+
+		[PatchPrefix]
 		private static bool Davor(ChatScreen __instance)
 		{
 			if (!Modul.AnhangKnopfUmbiegen.Value)
 			{
-				return true; // Originalverhalten
+				return true; // Original behaviour
 			}
 
 			try
@@ -119,35 +131,32 @@ namespace KaansQoL.AllesAnnehmen
 			}
 			catch (Exception e)
 			{
-				Modul.Protokoll.LogError("Anhang-Knopf: " + e);
+				Modul.Protokoll.LogError("Attachment button: " + e);
 				return true;
 			}
-			return false; // Original nicht mehr ausfuehren
+			return false; // Do not run the original any more
 		}
 	}
 
 	/// <summary>
-	/// Haengt sich an das Oeffnen des Nachrichtenfensters. ChatScreen.Show
-	/// gibt es mehrfach (einmal geerbt von EftScreen) - wir nehmen die
-	/// Fassung mit fuenf Parametern, das ist die echte.
+	/// Hooks into the opening of the messages window. ChatScreen.Show
+	/// exists several times (once inherited from EftScreen) - we take the
+	/// version with five parameters, that is the real one.
 	/// </summary>
-	[HarmonyPatch]
-	internal static class NachrichtenfensterPatch
+	internal class NachrichtenfensterPatch : ModulePatch
 	{
-		[HarmonyPrepare]
-		private static bool Vorbereiten()
+		protected override MethodBase GetTargetMethod()
 		{
-			return ZielMethode() != null;
+			return ZielMethode();
 		}
 
-		[HarmonyTargetMethod]
 		private static MethodBase ZielMethode()
 		{
 			return AccessTools.GetDeclaredMethods(typeof(ChatScreen))
 				.FirstOrDefault(m => m.Name == "Show" && m.GetParameters().Length == 5);
 		}
 
-		[HarmonyPostfix]
+		[PatchPostfix]
 		private static void Danach(ChatScreen __instance)
 		{
 			try
@@ -156,7 +165,7 @@ namespace KaansQoL.AllesAnnehmen
 			}
 			catch (Exception e)
 			{
-				Modul.Protokoll.LogError("Knopf/Taste liessen sich nicht anbauen: " + e);
+				Modul.Protokoll.LogError("Could not attach button/hotkey: " + e);
 			}
 		}
 	}

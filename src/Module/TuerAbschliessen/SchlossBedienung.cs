@@ -1,55 +1,57 @@
 // ---------------------------------------------------------------
-//  SchlossBedienung - Abschliessen und Aufschliessen ueber den
-//  Bedienweg des Spiels (seit 1.1.1)
+//  SchlossBedienung - locking and unlocking via the
+//  game's interaction path (since 1.1.1)
 //
-//  WIE DAS SPIEL AUFSCHLIESST (InteractionContextHelper.TryAddUnlock):
+//  HOW THE GAME UNLOCKS (InteractionContextHelper.TryAddUnlock):
 //      Player.StartInteraction(tuer, UnlockResult, ...)
-//        -> MovementContext.StartInteraction: InteractionParameters
-//           holen (Door.GetInteractionParameters: an einer
-//           verriegelten Tuer AnimationId = DoorKeyOpenInteraction,
-//           Griff fuer "Locked"), LockForInteraction
-//        -> DoorInteractState: Hand zum Schloss (LayHand), nach 1 s
-//           Schluessel in die Hand (BaseUpdate -> SpawnInHands, dabei
-//           klimpert der Schluessel: GUISounds-Klang "pickup" des
-//           Schluessels), dann ExecuteInteraction -> Door.Interact
+//        -> MovementContext.StartInteraction: get
+//           InteractionParameters (Door.GetInteractionParameters: on a
+//           bolted door AnimationId = DoorKeyOpenInteraction,
+//           grip for "Locked"), LockForInteraction
+//        -> DoorInteractState: hand to the lock (LayHand), after 1 s
+//           key into the hand (BaseUpdate -> SpawnInHands, during which
+//           the key jingles: GUISounds sound "pickup" of the
+//           key), then ExecuteInteraction -> Door.Interact
 //        -> Door.Interact(Unlock) -> Unlock() -> UnlockCoroutine
-//           -> LockHandle.OpenCoroutine(): DER Schloss-Klang. Der
-//              Schliesszylinder (DoorHandle "LockHandle" der Tuer)
-//              dreht sich und spielt DownSound (sofort) und UpSound
-//              (nach halber OpenAnimation), beide ueber BetterAudio,
-//              Rolloff 14, Lautstaerke 0.8, am Zylinder.
-//      Der Klang haengt also an der TUER (ihrem LockHandle), nicht am
-//      Schluessel und nicht am UnlockResult. Vom Schluessel kommt nur
-//      das Klimpern beim In-die-Hand-Nehmen.
+//           -> LockHandle.OpenCoroutine(): THE lock sound. The
+//              lock cylinder (the door's DoorHandle "LockHandle")
+//              turns and plays DownSound (immediately) and UpSound
+//              (after half the OpenAnimation), both via BetterAudio,
+//              rolloff 14, volume 0.8, at the cylinder.
+//      So the sound belongs to the DOOR (its LockHandle), not to the
+//      key and not to the UnlockResult. From the key comes only
+//      the jingling when taking it into the hand.
 //
-//  WAS WIR DARAUS MACHEN: Abschliessen und Aufschliessen laufen
-//  genauso ueber Player.StartInteraction - mit eigenen Ergebnis-
-//  Typen, damit wir sie unterwegs wiedererkennen:
+//  WHAT WE MAKE OF IT: locking and unlocking run
+//  the same way via Player.StartInteraction - with our own result
+//  types, so that we recognise them again along the way:
 //   - AbschliessErgebnis (EInteractionType.Lock). Door.Interact
-//     kennt Lock nicht (der Schalter dort hat nur Open, Close,
-//     Unlock, Breach - die Basisklasse haette Lock). Wir ergaenzen
-//     genau diesen Fall: Zylinder drehen wie beim Aufschliessen
-//     (LockHandle.OpenCoroutine, gleicher Klang), dann Lock().
-//   - AufschliessErgebnis (ein UnlockResult ohne Schluessel, wie es
-//     das Spiel selbst in WorldInteractiveObject.Interact(Unlock)
-//     baut). Door.Interact(Unlock) laeuft unveraendert -> Unlock().
-//  Dazu dieselbe Hand-Animation: beim Start einer Abschliess-
-//  Bedienung liefert Door.GetInteractionParameters die Werte, die
-//  das Spiel an derselben Tuer im Zustand Locked liefern wuerde
-//  (Schluessel-Animation, Schloss-Griff). Und mit Schluessel kommt
-//  er nach 1 s in die Hand wie beim Aufschliessen.
+//     does not know Lock (the switch there only has Open, Close,
+//     Unlock, Breach - the base class would have Lock). We add
+//     exactly this case: turn the cylinder as when unlocking
+//     (LockHandle.OpenCoroutine, same sound), then Lock().
+//   - AufschliessErgebnis (an UnlockResult without a key, as
+//     the game itself builds it in WorldInteractiveObject.Interact(Unlock)).
+//     Door.Interact(Unlock) runs unchanged -> Unlock().
+//  Plus the same hand animation: when a locking
+//  interaction starts, Door.GetInteractionParameters returns the values
+//  the game would return on the same door in state Locked
+//  (key animation, lock grip). And with a key, it comes
+//  into the hand after 1 s as when unlocking.
 //
-//  TUEREN OHNE ZYLINDER (LockHandle fehlt oder ist stumm - so gut
-//  wie alle Tueren ohne Schloss): da klingt auch das Spiel beim
-//  Aufschliessen nach nichts. Damit es trotzdem wie Aufschliessen
-//  klingt, spielen wir die Klaenge eines echten Zylinders aus
-//  derselben Karte ab (der haeufigste), mit denselben Werten wie
-//  DoorHandle.OpenCoroutine und am Tuergriff.
+//  DOORS WITHOUT A CYLINDER (LockHandle missing or silent - practically
+//  all doors without a lock): there the game also sounds like
+//  nothing when unlocking. So that it still sounds like
+//  unlocking, we play the sounds of a real cylinder from
+//  the same map (the most frequent one), with the same values as
+//  DoorHandle.OpenCoroutine and at the door handle.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using Il2CppInterop.Runtime.Injection;
 using Comfort.Common;
 using EFT;
 using EFT.CameraControl;
@@ -60,33 +62,48 @@ using UnityEngine;
 
 namespace KaansQoL.TuerAbschliessen
 {
-	// Abschliessen ueber den Bedienweg. Key darf null sein (Tuer ohne
-	// Schloss, oder "Schluessel noetig" aus) - dann bleibt die Hand leer.
+	// Lock via the interaction path. Key may be null (door without
+	// a lock, or "Schluessel noetig" off) - then the hand stays empty.
 	internal sealed class AbschliessErgebnis : InteractionResult
 	{
-		public readonly KeyComponent Key;
+		public KeyComponent Key;
+
+		public AbschliessErgebnis(IntPtr pointer)
+			: base(pointer)
+		{
+		}
 
 		public AbschliessErgebnis(KeyComponent key)
-			: base(EInteractionType.Lock)
+			: base(ClassInjector.DerivedConstructorPointer<AbschliessErgebnis>())
 		{
+			ClassInjector.DerivedConstructorBody(this);
+			ClassInjector.InvokeBaseConstructor<InteractionResult>(this, EInteractionType.Lock);
 			Key = key;
 		}
 	}
 
-	// Aufschliessen ohne Schluessel. Muss ein UnlockResult sein: Door.Interact
-	// castet bei Unlock darauf (Succeed).
+	// Unlock without a key. Must be an UnlockResult: Door.Interact
+	// casts to it on Unlock (Succeed).
 	internal sealed class AufschliessErgebnis : UnlockResult
 	{
-		public AufschliessErgebnis()
-			: base(null, null, succeed: true)
+		public AufschliessErgebnis(IntPtr pointer)
+			: base(pointer)
 		{
+		}
+
+		public AufschliessErgebnis()
+			: base(ClassInjector.DerivedConstructorPointer<AufschliessErgebnis>())
+		{
+			ClassInjector.DerivedConstructorBody(this);
+			// (key, discardResult, succeed, keyChargeConsumed = the game's default)
+			ClassInjector.InvokeBaseConstructor<UnlockResult>(this, null, null, true, true);
 		}
 	}
 
 	internal static class SchlossBedienung
 	{
-		// Die Tuer, fuer die gerade eine Abschliess-Bedienung startet.
-		// Nur waehrend des Aufrufs von Player.StartInteraction gesetzt.
+		// The door for which a locking interaction is just starting.
+		// Only set during the call of Player.StartInteraction.
 		internal static Door Startet;
 
 		internal static void Abschliessen(Player spieler, Door tuer, KeyComponent schluessel)
@@ -104,18 +121,18 @@ namespace KaansQoL.TuerAbschliessen
 
 		internal static void Aufschliessen(Player spieler, Door tuer)
 		{
-			// Die Freigabe fuer unsere Sperre gibt der Prefix auf
-			// MovementContext.StartInteraction (nur IsYourPlayer).
+			// The permit for our block is given by the prefix on
+			// MovementContext.StartInteraction (only IsYourPlayer).
 			spieler.StartInteraction(tuer, new AufschliessErgebnis(), null);
 		}
 
-		// Wird von Door.Interact aus gestartet, sobald die Hand am Schloss
-		// ist (gleicher Zeitpunkt wie Unlock()).
+		// Started from Door.Interact as soon as the hand is at the lock
+		// (same moment as Unlock()).
 		internal static IEnumerator Abschliessvorgang(Door tuer)
 		{
 			if (HatSchlossKlang(tuer))
 			{
-				// Genau das, was UnlockCoroutine vor dem Zustandswechsel tut.
+				// Exactly what UnlockCoroutine does before the state change.
 				yield return tuer.LockHandle.OpenCoroutine();
 			}
 			else
@@ -123,14 +140,14 @@ namespace KaansQoL.TuerAbschliessen
 				Ersatzklang(tuer);
 			}
 
-			// In der Zwischenzeit von jemand anderem geoeffnet? Dann nicht
-			// mehr verriegeln. Interacting = noch unsere Bedienung.
+			// Opened by someone else in the meantime? Then do not
+			// bolt any more. Interacting = still our interaction.
 			EDoorState zustand = tuer.DoorState;
 			if (zustand != EDoorState.Interacting && zustand != EDoorState.Shut)
 			{
 				if (Modul.Protokoll.Value)
 				{
-					Modul.Log.LogInfo("Abschliessen abgebrochen: " + tuer.Id + " ist inzwischen " + zustand);
+					Modul.Log.LogInfo("Locking aborted: " + tuer.Id + " is now " + zustand);
 				}
 				yield break;
 			}
@@ -144,13 +161,13 @@ namespace KaansQoL.TuerAbschliessen
 
 			if (Modul.Protokoll.Value)
 			{
-				Modul.Log.LogInfo("Abgeschlossen: " + tuer.Id + " ("
-					+ (string.IsNullOrEmpty(tuer.KeyId) ? "ohne Schloss" : "Schluessel " + tuer.KeyId)
-					+ ", Klang " + (HatSchlossKlang(tuer) ? "Zylinder" : "Ersatz") + ")");
+				Modul.Log.LogInfo("Locked: " + tuer.Id + " ("
+					+ (string.IsNullOrEmpty(tuer.KeyId) ? "no lock" : "key " + tuer.KeyId)
+					+ ", sound " + (HatSchlossKlang(tuer) ? "cylinder" : "substitute") + ")");
 			}
 		}
 
-		// Hat die Tuer einen Zylinder, der beim Aufschliessen klingt?
+		// Does the door have a cylinder that sounds when unlocking?
 		internal static bool HatSchlossKlang(WorldInteractiveObject tuer)
 		{
 			DoorHandle zylinder = tuer.LockHandle;
@@ -160,10 +177,10 @@ namespace KaansQoL.TuerAbschliessen
 		}
 
 		// -----------------------------------------------------------
-		//  Ersatzklang fuer Tueren ohne (klingenden) Zylinder
+		//  Replacement sound for doors without a (sounding) cylinder
 		// -----------------------------------------------------------
 
-		private static object _welt;
+		private static GameWorld _welt;
 
 		private static DoorHandle _vorlage;
 
@@ -176,14 +193,14 @@ namespace KaansQoL.TuerAbschliessen
 			{
 				return;
 			}
-			// Der Zylinder saesse am Griff; ohne Griff an der Klangstelle
-			// der Tuer (dort spielt sie auch Oeffnen/Schliessen).
+			// The cylinder would sit at the handle; without a handle at the door's
+			// sound position (where it also plays opening/closing).
 			Vector3 ort = tuer._handle != null ? tuer._handle.transform.position : tuer.GetSoundPos();
 			tuer.StartCoroutine(ErsatzklangSpielen(tuer, vorlage, ort));
 		}
 
-		// Dieselben Klaenge, Gruppen, Rolloffs, Lautstaerken und derselbe
-		// Zeitpunkt wie DoorHandle.OpenCoroutine - nur ohne Drehung.
+		// The same sounds, groups, rolloffs, volumes and the same
+		// timing as DoorHandle.OpenCoroutine - only without rotation.
 		private static IEnumerator ErsatzklangSpielen(Door tuer, DoorHandle vorlage, Vector3 ort)
 		{
 			Spielen(tuer, vorlage.DownSound, ort, BetterAudio.AudioSourceGroupType.Environment);
@@ -210,21 +227,32 @@ namespace KaansQoL.TuerAbschliessen
 			{
 				return;
 			}
+			// 4.1 called PlayAtPoint(position, sound, distance, group, 14, 0.8f):
+			// silent beyond 14 m, volume 0.8, without occlusion test.
+			if (CameraManager.Instance.Distance(ort) > 14f)
+			{
+				return;
+			}
+			// 5.0-CHECK: PlayAtPoint now takes PlayOptions - whether the default values
+			// sound the same as before can only be heard in game.
+			PlayOptions optionen = PlayOptions.Default.Clone();
+			optionen.volume = 0.8f;
+			optionen.occlusionTest = EOcclusionTest.None;
 			BetterSource quelle = MonoBehaviourSingleton<BetterAudio>.Instance.PlayAtPoint(ort, klang,
-				CameraManager.Instance.Distance(ort), gruppe, 14, 0.8f);
+				gruppe, 14, ref optionen);
 			if (quelle != null)
 			{
-				// Das haengt das Spiel bei echten Zylindern ueber
-				// OnPlaySound an (WorldInteractiveObject.OnAwake).
+				// The game attaches this for real cylinders via
+				// OnPlaySound (WorldInteractiveObject.OnAwake).
 				tuer.ProcessOcclusion(quelle, ort);
 			}
 		}
 
-		// Der haeufigste klingende Zylinder der Karte - einmal je Raid.
+		// The most frequent sounding cylinder of the map - once per raid.
 		private static DoorHandle Vorlage()
 		{
-			object welt = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance : null;
-			if (!ReferenceEquals(welt, _welt))
+			GameWorld welt = Singleton<GameWorld>.Instantiated ? Singleton<GameWorld>.Instance : null;
+			if (welt?.Pointer != _welt?.Pointer)
 			{
 				_welt = welt;
 				_vorlage = null;
@@ -271,29 +299,33 @@ namespace KaansQoL.TuerAbschliessen
 				if (Modul.Protokoll.Value)
 				{
 					Modul.Log.LogInfo(_vorlage == null
-						? "Ersatzklang: kein klingender Schliesszylinder auf dieser Karte."
-						: "Ersatzklang: Zylinder von " + (_vorlage.transform.parent != null ? _vorlage.transform.parent.name : _vorlage.name)
-							+ " (" + bester + " Tueren klingen so).");
+						? "Substitute sound: no lock cylinder with sound on this map."
+						: "Substitute sound: cylinder from " + (_vorlage.transform.parent != null ? _vorlage.transform.parent.name : _vorlage.name)
+							+ " (" + bester + " doors sound like this).");
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Ersatzklang suchen - " + ex);
+				Modul.Log.LogError("Lock doors: searching substitute sound - " + ex);
 			}
 			return _vorlage;
 		}
 	}
 
 	// ---------------------------------------------------------------
-	//  Die Patches dazu
+	//  The patches for it
 	// ---------------------------------------------------------------
 
-	// 1) Door.Interact: Lock ergaenzen (fehlt in Door, die Basisklasse
-	//    haette es), und beim Aufschliessen ohne Zylinder den Ersatzklang.
-	[HarmonyPatch(typeof(Door), nameof(Door.Interact), new Type[] { typeof(InteractionResult) })]
-	internal static class BedienungAusfuehren
+	// 1) Door.Interact: add Lock (missing in Door, the base class
+	//    would have it), and the replacement sound when unlocking without a cylinder.
+	internal class BedienungAusfuehren : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(Door), nameof(Door.Interact), new Type[] { typeof(InteractionResult) });
+		}
+
+		[PatchPrefix]
 		internal static bool Vorher(Door __instance, InteractionResult interactionResult)
 		{
 			try
@@ -310,33 +342,37 @@ namespace KaansQoL.TuerAbschliessen
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Door.Interact - " + ex);
+				Modul.Log.LogError("Lock doors: Door.Interact - " + ex);
 			}
 			return true;
 		}
 	}
 
-	// 2) Hand-Animation: beim Start einer Abschliess-Bedienung die Werte,
-	//    die Door.GetInteractionParameters an derselben Tuer im Zustand
-	//    Locked liefert (Schluessel-Animation, Schloss-Griff, Snap).
-	//    Position und Blickziel sind fuer Shut und Locked ohnehin gleich.
-	[HarmonyPatch(typeof(Door), nameof(Door.GetInteractionParameters))]
-	internal static class SchlossAnimation
+	// 2) Hand animation: when a locking interaction starts, the values
+	//    that Door.GetInteractionParameters returns on the same door in state
+	//    Locked (key animation, lock grip, snap).
+	//    Position and view target are the same for Shut and Locked anyway.
+	internal class SchlossAnimation : ModulePatch
 	{
-		[HarmonyPostfix]
-		internal static void Nachher(Door __instance, Vector3 yourPosition, ref WorldInteractiveObject.InteractionParameters __result)
+		protected override MethodBase GetTargetMethod()
 		{
-			if (!ReferenceEquals(__instance, SchlossBedienung.Startet))
+			return AccessTools.Method(typeof(Door), nameof(Door.GetInteractionParameters));
+		}
+
+		[PatchPostfix]
+		internal static void Nachher(Door __instance, Vector3 playerPosition, ref WorldInteractiveObject.InteractionParameters __result)
+		{
+			if (__instance != SchlossBedienung.Startet)
 			{
 				return;
 			}
 			__result.AnimationId = (int)__instance.DoorKeyOpenInteraction;
-			__result.Grip = GriffFuerSchloss(__instance, yourPosition);
+			__result.Grip = GriffFuerSchloss(__instance, playerPosition);
 			__result.Snap = (__instance.Snap & EDoorState.Locked) != 0;
 		}
 
-		// WorldInteractiveObject.GetClosestGrip, nur mit Zustand Locked
-		// statt des aktuellen.
+		// WorldInteractiveObject.GetClosestGrip, only with state Locked
+		// instead of the current one.
 		private static GripPose GriffFuerSchloss(Door tuer, Vector3 position)
 		{
 			if (tuer.LockHandle != null)
@@ -367,18 +403,22 @@ namespace KaansQoL.TuerAbschliessen
 		}
 	}
 
-	// 3) Schluessel in der Hand. Das Spiel nimmt ihn in DoorInteractState
-	//    .BaseUpdate nach Key_Spawn_Timing (1 s) in die Hand - aber nur bei
-	//    InteractionType Unlock, und dann ungeprueft ueber
+	// 3) Key in the hand. The game takes it into the hand in DoorInteractState
+	//    .BaseUpdate after Key_Spawn_Timing (1 s) - but only for
+	//    InteractionType Unlock, and then unchecked via
 	//    ((UnlockResult)Result).Key.Item.
-	//    - Abschliessen mit Schluessel: denselben Schritt fuer uns.
-	//    - Aufschliessen ohne Schluessel: Key ist null, der Spielcode liefe
-	//      jeden Frame in eine NullReferenceException. _spawned = true
-	//      ueberspringt den Schritt (ClearHands am Ende prueft auf null).
-	[HarmonyPatch(typeof(DoorInteractState), nameof(DoorInteractState.BaseUpdate))]
-	internal static class SchluesselInDerHand
+	//    - Locking with a key: the same step for us.
+	//    - Unlocking without a key: Key is null, the game code would run
+	//      into a NullReferenceException every frame. _spawned = true
+	//      skips the step (ClearHands at the end checks for null).
+	internal class SchluesselInDerHand : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(DoorInteractState), nameof(DoorInteractState.BaseUpdate));
+		}
+
+		[PatchPrefix]
 		internal static void Vorher(DoorInteractState __instance)
 		{
 			if (__instance._spawned)

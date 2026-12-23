@@ -1,13 +1,13 @@
 // ---------------------------------------------------------------
-//  Kaan's QoL  -  Server-Teil
+//  Kaan's QoL  -  server part
 //
-//  Fasst die frueheren Server-Mods BalsamDauer, AlleAusgaenge,
-//  KeinAufgabenFehlschlag und den Server-Teil der GespraechsFolgen
-//  zusammen. Die ersten drei arbeiten beim Serverstart (IOnLoad) an der
-//  Datenbank im Speicher (Aufgaben-Umbau: Quests/KeinAufgabenFehlschlag.cs,
-//  eigener IOnLoad mit spaeter Prioritaet); der Router (AufgabenRouter.cs)
-//  beantwortet die Abfrage des Clients. Die Einstellungen stehen in
-//  config.json neben der DLL (siehe Einstellungen.cs).
+//  Combines the former server mods BalsamDauer, AlleAusgaenge,
+//  KeinAufgabenFehlschlag and the server part of GespraechsFolgen.
+//  The first three work at server start (IOnLoad) on the
+//  database in memory (quest rework: Quests/KeinAufgabenFehlschlag.cs,
+//  its own IOnLoad with late priority); the router (AufgabenRouter.cs)
+//  answers the client's request. The settings are in
+//  config.json next to the DLL (see Einstellungen.cs).
 // ---------------------------------------------------------------
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
@@ -15,7 +15,7 @@ using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
-// „Path“ gibt es auch in den EFT-Modellen (Wegpunkte) - Alias setzen.
+// "Path" also exists in the EFT models (waypoints) - set an alias.
 using Pfad = System.IO.Path;
 
 namespace KaansQoL.Server;
@@ -26,8 +26,8 @@ public record ModMetadata : IModMetadata
 	public string Name { get; init; } = "KaansQoL";
 	public string Author { get; init; } = "Kaan";
 	public List<string>? Contributors { get; init; } = new();
-	public SemanticVersioning.Version Version { get; init; } = new(1, 1, 0);
-	public SemanticVersioning.Range SptVersion { get; init; } = new("~4.1");
+	public SemanticVersioning.Version Version { get; init; } = new(2, 0, 0);
+	public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
 	public bool HasPrepatcher { get; init; } = false;
 	public List<string>? Incompatibilities { get; init; } = new();
 	public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; } = new();
@@ -35,7 +35,7 @@ public record ModMetadata : IModMetadata
 	public string License { get; init; } = "MIT";
 }
 
-/// <summary>Erkennt, ob ein alter Einzel-Mod noch in user/mods liegt.</summary>
+/// <summary>Detects whether an old standalone mod is still in user/mods.</summary>
 internal static class AlteMods
 {
 	public static bool Da(string ordnerName, string dll)
@@ -65,7 +65,7 @@ public class KaansQoLServer(
 		{
 			string ordner = Pfad.GetDirectoryName(typeof(KaansQoLServer).Assembly.Location) ?? ".";
 
-			// Sind die alten Einzel-Mods noch da? Dann setzen beide dieselben Werte (harmlos, aber doppelt).
+			// Are the old standalone mods still there? Then both set the same values (harmless, but twice).
 			string mods = Pfad.GetDirectoryName(ordner.TrimEnd(Pfad.DirectorySeparatorChar, '/')) ?? ".";
 			foreach (var alt in new[] { ("BalsamDauer", "BalsamDauer.dll"), ("AlleAusgaenge", "AlleAusgaenge.dll"),
 				("KeinAufgabenFehlschlag", "KeinAufgabenFehlschlag.dll"), ("GespraechsFolgen", "GespraechsFolgenServer.dll") })

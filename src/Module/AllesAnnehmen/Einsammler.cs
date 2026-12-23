@@ -1,19 +1,19 @@
 // ---------------------------------------------------------------
-//  Einsammler: die eigentliche Arbeit.
+//  Collector: the actual work.
 //
-//  Ablauf
-//    1. Alle Gespraeche mit Anhaengen heraussuchen.
-//    2. Fuer jedes die Anhaenge vom Server holen
+//  Procedure
+//    1. Find all dialogues with attachments.
+//    2. For each, fetch the attachments from the server
 //       (SocialNetwork.AllAttachmentsFromDialog).
-//    3. Profilboni (Geld, Erfahrung, Haendlerruf) einloesen.
-//    4. Alle Gegenstaende in ein Zwischenraster (TemporaryGrid) legen
-//       und einen nach dem anderen ins Versteck schieben. Genau so
-//       macht es das Spiel im Uebergabefenster; wir sparen nur das
-//       Fenster.
+//    3. Redeem profile bonuses (money, experience, trader reputation).
+//    4. Put all items into a temporary grid (TemporaryGrid)
+//       and push them into the stash one by one. That is exactly how
+//       the game does it in the transfer window; we only skip the
+//       window.
 //
-//  Wichtig: forcePutInStash: true. Ohne das wuerde das Spiel die
-//  Sachen auch in Taschen und Rucksack stopfen - gewollt ist aber
-//  ausdruecklich das Versteck.
+//  Important: forcePutInStash: true. Without it the game would
+//  stuff things into pockets and backpack too - but what is wanted is
+//  explicitly the stash.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
@@ -26,6 +26,7 @@ using EFT.Communications;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Chat;
+using SPTushonka.Reflection.Il2Cpp;
 using UnityEngine;
 
 namespace KaansQoL.AllesAnnehmen
@@ -38,12 +39,12 @@ namespace KaansQoL.AllesAnnehmen
 		{
 			if (_laeuft)
 			{
-				Melden("Laeuft noch ...");
+				Melden("Still running ...");
 				return;
 			}
 
-			// Bewusst ohne await: der Aufrufer ist ein Klick-Verteiler.
-			// Arbeiten() faengt selbst alles ab.
+			// Deliberately without await: the caller is a click dispatcher.
+			// Arbeiten() catches everything itself.
 			var _ = Arbeiten(fenster, netz, verwalter, knopf);
 		}
 
@@ -60,13 +61,13 @@ namespace KaansQoL.AllesAnnehmen
 				List<DialogueChatMessage> nachrichten = await NachrichtenHolen(netz);
 				if (nachrichten.Count == 0)
 				{
-					// Auch ohne Anhaenge soll die Post als gelesen gelten.
+					// Even without attachments the mail should count as read.
 					int nurGelesen = Modul.AlsGelesenMarkieren.Value
 						? AlsGelesenMarkieren(fenster, netz)
 						: 0;
 					Melden(nurGelesen > 0
-						? "Keine Anhaenge da, " + nurGelesen + " Gespraeche als gelesen markiert."
-						: "Keine Anhaenge da.");
+						? "No attachments, " + nurGelesen + " chats marked as read."
+						: "No attachments.");
 					return;
 				}
 
@@ -94,8 +95,8 @@ namespace KaansQoL.AllesAnnehmen
 			}
 			catch (Exception e)
 			{
-				Modul.Protokoll.LogError("Einsammeln fehlgeschlagen: " + e);
-				Melden("Fehlgeschlagen - siehe BepInEx-Protokoll.", true);
+				Modul.Protokoll.LogError("Collecting failed: " + e);
+				Melden("Failed - see the BepInEx log.", true);
 			}
 			finally
 			{
@@ -107,7 +108,7 @@ namespace KaansQoL.AllesAnnehmen
 			}
 		}
 
-		// --- Schritt 1 + 2: Nachrichten mit Anhaengen einsammeln ---------
+		// --- Step 1 + 2: collect messages with attachments --------------
 
 		private static async Task<List<DialogueChatMessage>> NachrichtenHolen(SocialNetwork netz)
 		{
@@ -129,8 +130,8 @@ namespace KaansQoL.AllesAnnehmen
 					{
 						continue;
 					}
-					// Abgelaufene Pakete gibt der Server nicht mehr heraus -
-					// falls doch, ueberspringen wir sie lieber.
+					// The server no longer hands out expired packages -
+					// if it does, we would rather skip them.
 					if (n.MaxStorageTime > 0L && n.ExpirationTime <= DateTimeExtensions.UtcNow)
 					{
 						continue;
@@ -146,11 +147,11 @@ namespace KaansQoL.AllesAnnehmen
 			return gesammelt;
 		}
 
-		/// <summary>Gespraeche, in denen etwas liegt. Findet der Filter
-		/// nichts, fragen wir zur Sicherheit alle ab.</summary>
+		/// <summary>Dialogues that contain something. If the filter
+		/// finds nothing, we query all of them to be safe.</summary>
 		private static List<UpdatableChatDialogue> Gespraeche(SocialNetwork netz)
 		{
-			var alle = netz.Dialogues
+			var alle = netz.Dialogues.ToManagedList()
 				.Where(d => d != null && !string.IsNullOrEmpty(d._id) && d.Type != EMessageType.GlobalChat)
 				.ToList();
 
@@ -170,8 +171,8 @@ namespace KaansQoL.AllesAnnehmen
 			}
 		}
 
-		/// <summary>Der Serveraufruf des Spiels arbeitet mit Rueckruf - hier
-		/// zu einem await umgebogen.</summary>
+		/// <summary>The game's server call works with a callback - here
+		/// bent into an await.</summary>
 		private static Task<DialogueChatMessage[]> AnhaengeHolen(SocialNetwork netz, string gespraechId)
 		{
 			var warte = new TaskCompletionSource<DialogueChatMessage[]>();
@@ -181,13 +182,13 @@ namespace KaansQoL.AllesAnnehmen
 			}
 			catch (Exception e)
 			{
-				Modul.Protokoll.LogWarning("Anhaenge von " + gespraechId + ": " + e.Message);
+				Modul.Protokoll.LogWarning("Attachments from " + gespraechId + ": " + e.Message);
 				warte.TrySetResult(null);
 			}
 			return warte.Task;
 		}
 
-		// --- Schritt 3: Profilboni ---------------------------------------
+		// --- Step 3: profile bonuses -------------------------------------
 
 		private static async Task<int> BoniEinloesen(SocialNetwork netz, List<DialogueChatMessage> nachrichten)
 		{
@@ -202,10 +203,11 @@ namespace KaansQoL.AllesAnnehmen
 				return 0;
 			}
 
-			bool ok = await netz.RedeemProfileRewards(offen);
+			bool ok = await netz.RedeemProfileRewards(
+				offen.ToIl2CppList().Cast<Il2CppSystem.Collections.Generic.IEnumerable<ProfileChangeEvent>>()).AsManaged();
 			if (!ok)
 			{
-				Modul.Protokoll.LogWarning("Server hat die Profilboni abgelehnt.");
+				Modul.Protokoll.LogWarning("The server rejected the profile bonuses.");
 				return 0;
 			}
 
@@ -216,7 +218,7 @@ namespace KaansQoL.AllesAnnehmen
 			return offen.Count;
 		}
 
-		// --- Schritt 4: Gegenstaende ins Versteck ------------------------
+		// --- Step 4: items into the stash --------------------------------
 
 		private struct Ergebnis
 		{
@@ -233,15 +235,15 @@ namespace KaansQoL.AllesAnnehmen
 			ItemUiContext oberflaeche = ItemUiContext.Instance;
 			if (oberflaeche == null)
 			{
-				Modul.Protokoll.LogWarning("ItemUiContext fehlt - nichts verschoben.");
+				Modul.Protokoll.LogWarning("ItemUiContext missing - nothing moved.");
 				erg.Abgebrochen = true;
 				return erg;
 			}
 
-			// Nachricht fuer Nachricht. Das Zwischenraster des Spiels ist
-			// fest 10x25 Felder gross - schuettet man ALLE Haendler auf
-			// einmal hinein, kann es ueberlaufen. Pro Nachricht passt es
-			// immer.
+			// Message by message. The game's temporary grid is
+			// fixed at 10x25 cells - if you pour ALL traders in
+			// at once, it can overflow. Per message it
+			// always fits.
 			foreach (DialogueChatMessage nachricht in nachrichten)
 			{
 				if (nachricht.Items == null || nachricht.Items.Stash == null)
@@ -249,7 +251,7 @@ namespace KaansQoL.AllesAnnehmen
 					continue;
 				}
 
-				Item[] sachen = nachricht.Items.Stash.Grid.Items.Where(i => i != null).ToArray();
+				Item[] sachen = nachricht.Items.Stash.Grid.Items.ToManagedList().Where(i => i != null).ToArray();
 				if (sachen.Length == 0)
 				{
 					continue;
@@ -260,13 +262,13 @@ namespace KaansQoL.AllesAnnehmen
 				erg.Verschoben += teil.Verschoben;
 				if (!teil.Weiter)
 				{
-					// Versteck voll oder Server sagt nein - alles Weitere
-					// waere vergebliche Muehe.
+					// Stash full or server says no - everything further
+					// would be wasted effort.
 					erg.Abgebrochen = true;
 					erg.Gesamt += nachrichten
 						.SkipWhile(n => n != nachricht).Skip(1)
 						.Where(n => n.Items != null && n.Items.Stash != null)
-						.Sum(n => n.Items.Stash.Grid.Items.Count(i => i != null));
+						.Sum(n => n.Items.Stash.Grid.Items.ToManagedList().Count(i => i != null));
 					break;
 				}
 			}
@@ -280,8 +282,8 @@ namespace KaansQoL.AllesAnnehmen
 			internal bool Weiter;
 		}
 
-		/// <summary>Schiebt die Anhaenge EINER Nachricht ins Versteck.
-		/// Weiter == false heisst: nicht mehr weitermachen.</summary>
+		/// <summary>Pushes the attachments of ONE message into the stash.
+		/// Weiter == false means: do not continue.</summary>
 		private static async Task<Teilergebnis> EineNachricht(
 			Item[] sachen, ItemController verwalter, ItemUiContext oberflaeche)
 		{
@@ -291,12 +293,13 @@ namespace KaansQoL.AllesAnnehmen
 			TemporaryGrid zwischen;
 			try
 			{
-				zwischen = new TemporaryGrid(sachen, 10, 25, true);
+				zwischen = new TemporaryGrid(
+					sachen.ToIl2CppList().Cast<Il2CppSystem.Collections.Generic.IEnumerable<Item>>(), 10, 25, true);
 			}
 			catch (Exception e)
 			{
 				Modul.Protokoll.LogWarning(
-					"Zwischenraster liess sich nicht fuellen: " + e.Message);
+					"Could not fill the temporary grid: " + e.Message);
 				return new Teilergebnis { Verschoben = 0, Weiter = true };
 			}
 
@@ -305,9 +308,9 @@ namespace KaansQoL.AllesAnnehmen
 				var quelle = new DefaultItemContext<Item>(
 					zwischen.Grid.ParentItem, EItemViewType.TransferTrader);
 
-				for (Item stueck = zwischen.Grid.Items.FirstOrDefault();
+				for (Item stueck = zwischen.Grid.Items.ToManagedList().FirstOrDefault();
 					stueck != null;
-					stueck = zwischen.Grid.Items.FirstOrDefault())
+					stueck = zwischen.Grid.Items.ToManagedList().FirstOrDefault())
 				{
 					OperationResult plan = oberflaeche.QuickFindAppropriatePlace(
 						quelle.CreateChild(stueck), verwalter,
@@ -316,14 +319,14 @@ namespace KaansQoL.AllesAnnehmen
 					bool schiefgegangen = plan.Failed || !verwalter.CanExecute(plan.Value);
 					if (!schiefgegangen)
 					{
-						schiefgegangen = (await verwalter.TryRunNetworkTransaction(plan)).Failed;
+						schiefgegangen = (await verwalter.TryRunNetworkTransaction(plan).AsManaged()).Failed;
 					}
 
 					if (schiefgegangen)
 					{
 						Modul.Protokoll.LogWarning(
-							"Stopp bei \"" + Name(stueck) + "\": "
-							+ (plan.Failed ? plan.Error.ToString() : "Versteck voll oder Zug abgelehnt"));
+							"Stopped at \"" + Name(stueck) + "\": "
+							+ (plan.Failed ? plan.Error.ToString() : "Stash full or move rejected"));
 						weiter = false;
 						break;
 					}
@@ -352,20 +355,20 @@ namespace KaansQoL.AllesAnnehmen
 			}
 		}
 
-		// --- Nachbereitung ------------------------------------------------
+		// --- Follow-up ----------------------------------------------------
 
-		/// <summary>Markiert ALLE Gespraeche als gelesen - auf dem Server
-		/// und in der Anzeige. Gibt zurueck, wie viele es waren.
+		/// <summary>Marks ALL dialogues as read - on the server
+		/// and in the display. Returns how many there were.
 		///
-		/// Zwei Fallstricke, die beide zubeissen:
-		///  * SocialNetwork.AddDialogueToReadQueue nimmt ein Gespraech nur
-		///    an, wenn New > 0 UND AttachmentsNew != 0. Ein Gespraech mit
-		///    ungelesener Nachricht aber ohne Anhang faellt also durch.
-		///    Deshalb schreiben wir direkt in die Warteschlange.
-		///  * Der Serveraufruf allein aendert die Zahlen an den Gespraechen
-		///    nicht. Die stehen in dialogue.New / dialogue.AttachmentsNew
-		///    und werden nur ueber die Setzer der DialogueView neu
-		///    gezeichnet.</summary>
+		/// Two pitfalls, both of which bite:
+		///  * SocialNetwork.AddDialogueToReadQueue only accepts a dialogue
+		///    if New > 0 AND AttachmentsNew != 0. A dialogue with an
+		///    unread message but no attachment therefore falls through.
+		///    So we write directly into the queue.
+		///  * The server call alone does not change the numbers on the
+		///    dialogues. Those are in dialogue.New / dialogue.AttachmentsNew
+		///    and are only redrawn through the setters of the
+		///    DialogueView.</summary>
 		private static int AlsGelesenMarkieren(ChatScreen fenster, SocialNetwork netz)
 		{
 			int anzahl = 0;
@@ -374,10 +377,10 @@ namespace KaansQoL.AllesAnnehmen
 			{
 				if (netz.ReadDialoguesQueue == null)
 				{
-					netz.ReadDialoguesQueue = new List<UpdatableChatDialogue>();
+					netz.ReadDialoguesQueue = new Il2CppSystem.Collections.Generic.List<UpdatableChatDialogue>();
 				}
 
-				foreach (UpdatableChatDialogue g in netz.Dialogues.ToList())
+				foreach (UpdatableChatDialogue g in netz.Dialogues.ToManagedList())
 				{
 					if (g == null || string.IsNullOrEmpty(g._id) || g.Type == EMessageType.GlobalChat)
 					{
@@ -385,7 +388,7 @@ namespace KaansQoL.AllesAnnehmen
 					}
 					if (g.New <= 0 && g.AttachmentsNew <= 0)
 					{
-						continue; // war schon gelesen
+						continue; // was already read
 					}
 					if (!netz.ReadDialoguesQueue.Contains(g))
 					{
@@ -396,14 +399,14 @@ namespace KaansQoL.AllesAnnehmen
 
 				if (anzahl > 0)
 				{
-					// Server: client/mail/dialog/read - loescht dort sowohl
-					// den Ungelesen- als auch den Anhang-Hinweis.
+					// Server: client/mail/dialog/read - clears both the
+					// unread and the attachment indicator there.
 					netz.ReadDialogues();
 				}
 			}
 			catch (Exception e)
 			{
-				Modul.Protokoll.LogWarning("Als gelesen melden: " + e.Message);
+				Modul.Protokoll.LogWarning("Mark as read: " + e.Message);
 			}
 
 			try
@@ -421,9 +424,9 @@ namespace KaansQoL.AllesAnnehmen
 					}
 				}
 
-				// Sicherheitsnetz: Gespraeche, zu denen es gerade keine
-				// sichtbare Zeile gibt (ausgeblendet im Scroller).
-				foreach (UpdatableChatDialogue g in netz.Dialogues.ToList())
+				// Safety net: dialogues that currently have no
+				// visible row (hidden in the scroller).
+				foreach (UpdatableChatDialogue g in netz.Dialogues.ToManagedList())
 				{
 					if (g != null)
 					{
@@ -432,8 +435,8 @@ namespace KaansQoL.AllesAnnehmen
 					}
 				}
 
-				// Die Zahl unten rechts in der Menueleiste zieht sich ihre
-				// Summe selbst aus den Gespraechen.
+				// The number at the bottom right of the menu bar pulls its
+				// total from the dialogues itself.
 				MenuTaskBar leiste = UnityEngine.Object.FindObjectOfType<MenuTaskBar>();
 				if (leiste != null)
 				{
@@ -442,27 +445,27 @@ namespace KaansQoL.AllesAnnehmen
 			}
 			catch (Exception e)
 			{
-				Modul.Protokoll.LogWarning("Zaehler zuruecksetzen: " + e.Message);
+				Modul.Protokoll.LogWarning("Reset counters: " + e.Message);
 			}
 
-			Modul.Protokoll.LogInfo(anzahl + " Gespraeche als gelesen markiert.");
+			Modul.Protokoll.LogInfo(anzahl + " chats marked as read.");
 			return anzahl;
 		}
 
 		private static string Bilanz(Ergebnis erg, int boni, int gelesen)
 		{
-			string text = erg.Verschoben + " von " + erg.Gesamt + " Gegenstaenden ins Versteck";
+			string text = erg.Verschoben + " of " + erg.Gesamt + " items moved to stash";
 			if (boni > 0)
 			{
-				text += ", " + boni + " Belohnungen eingeloest";
+				text += ", " + boni + " rewards redeemed";
 			}
 			if (gelesen > 0)
 			{
-				text += ", " + gelesen + " Gespraeche gelesen";
+				text += ", " + gelesen + " chats read";
 			}
 			if (erg.Abgebrochen)
 			{
-				text += " - Rest passt nicht mehr hinein";
+				text += " - the rest no longer fits";
 			}
 			return text + ".";
 		}
@@ -473,14 +476,14 @@ namespace KaansQoL.AllesAnnehmen
 			try
 			{
 				NotificationManager.DisplayMessageNotification(
-					"Alles Annehmen: " + text,
+					"Accept All: " + text,
 					ENotificationDurationType.Long,
 					warnung ? ENotificationIconType.Alert : ENotificationIconType.Mail,
 					warnung ? (Color?)Color.yellow : null);
 			}
 			catch
 			{
-				// Ohne Einblendung ist es auch nicht schlimm.
+				// Without the notification it is not a problem either.
 			}
 		}
 	}

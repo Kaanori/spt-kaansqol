@@ -1,30 +1,30 @@
 // ---------------------------------------------------------------
-//  Alle Ausgaenge  (frueher eigener Server-Mod AlleAusgaenge)
+//  All exits  (formerly its own server mod AlleAusgaenge)
 //
-//  Macht beim Serverstart jeden Ausgang jeder Karte immer erreichbar:
-//    * Chance auf 100 %        (viele stehen ab Werk auf 50 oder 66)
-//    * Einstiegspunkte vereint (sonst zaehlt, auf welcher Seite man
-//      gespawnt ist - "Customs" oder "Boiler Tanks" auf dem Zoll)
-//    * Zeitfenster geoeffnet   (MinTime/MaxTime auf 0)
+//  At server start, makes every exit on every map always reachable:
+//    * chance to 100 %        (many are at 50 or 66 out of the box)
+//    * entry points merged (otherwise it matters which side you
+//      spawned on - "Customs" or "Boiler Tanks" on Customs)
+//    * time windows opened    (MinTime/MaxTime to 0)
 //
-//  WARUM ZUSAETZLICH ZU SVM: SVM kann das fast, aber nicht ganz.
-//    - ChanceExtracts laesst Ausgaenge mit Chance GENAU 0 aus; das
-//      sind "Rock Passage" (Ufer) und "E6" (Straßen).
-//    - ExtendedExtracts hat fest verdrahtete Zweige fuer sieben
-//      Karten. sandbox_high - Ground Zero ab Stufe 20, und genau da
-//      steht SandboxAccessLevel - fehlt darin. Seine fuenf Ausgaenge
-//      bleiben damit an die Spawn-Seite gebunden.
-//    - Zeitfenster fasst SVM gar nicht an.
-//  Dieser Mod arbeitet nicht mit Kartennamen, sondern geht ueber
-//  alles drueber. Kein Streit mit SVM: beide setzen dieselben Werte
-//  in dieselbe Richtung, wer zuletzt laeuft, gewinnt - das Ergebnis
-//  ist identisch.
+//  WHY IN ADDITION TO SVM: SVM can almost do this, but not quite.
+//    - ChanceExtracts skips exits with a chance of EXACTLY 0; these
+//      are "Rock Passage" (Shoreline) and "E6" (Streets).
+//    - ExtendedExtracts has hard-wired branches for seven
+//      maps. sandbox_high - Ground Zero from level 20, and that is exactly
+//      where SandboxAccessLevel is - is missing from it. Its five exits
+//      therefore stay tied to the spawn side.
+//    - SVM does not touch time windows at all.
+//  This mod does not work with map names, but goes over
+//  everything. No conflict with SVM: both set the same values
+//  in the same direction, whoever runs last wins - the result
+//  is identical.
 //
-//  ZUEGE SIND AUSGENOMMEN. Ihr Zeitfenster gehoert zur Ankunft des
-//  Zuges; ohne Zug nuetzt ein offener Ausgang nichts, er waere nur
-//  kaputt. Erkannt am Namen ("train" bzw. "EXFIL_Train").
+//  TRAINS ARE EXCLUDED. Their time window belongs to the arrival of
+//  the train; without a train an open exit is useless, it would only be
+//  broken. Recognised by the name ("train" or "EXFIL_Train").
 //
-//  Einstellbar in config.json (allExtracts) - ohne Neubau.
+//  Configurable in config.json (allExtracts) - without a rebuild.
 // ---------------------------------------------------------------
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -46,9 +46,9 @@ internal static class AlleAusgaenge
 			if (liste is null || liste.Count == 0) continue;
 			karten_++;
 
-			// Alle auf dieser Karte ueberhaupt vorkommenden
-			// Einstiegspunkte einsammeln - daraus wird der gemeinsame
-			// Satz, den danach jeder Ausgang bekommt.
+			// Collect all entry points that occur on this map
+			// at all - they form the common
+			// set that every exit then gets.
 			var alle = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach (var a in liste)
 			{
@@ -88,7 +88,7 @@ internal static class AlleAusgaenge
 					gesetztEinstieg++;
 				}
 
-				// Zeitfenster nur bei Nicht-Zuegen oeffnen.
+				// Open the time window only for non-trains.
 				if (zeitfenster && !istZug
 					&& ((a.MinTime ?? 0) != 0 || (a.MaxTime ?? 0) != 0))
 				{
@@ -103,13 +103,13 @@ internal static class AlleAusgaenge
 
 		if (ausgaenge == 0)
 		{
-			logger.Warning("[Alle Ausgaenge] Keine Ausgaenge gefunden - "
-						   + "hat sich die Datenbank geaendert?");
+			logger.Warning("[All Extracts] No extracts found - "
+						   + "has the database changed?");
 			return;
 		}
 
-		logger.Success($"[Alle Ausgaenge] {ausgaenge} Ausgaenge auf {karten_} Karten: "
-					   + $"Chance {gesetztChance}, Einstiegspunkte {gesetztEinstieg}, "
-					   + $"Zeitfenster {gesetztZeit} (Zuege ausgenommen: {zuege}, per Ausnahmeliste unveraendert: {ausgenommen}).");
+		logger.Success($"[All Extracts] {ausgaenge} extracts on {karten_} maps: "
+					   + $"chance {gesetztChance}, entry points {gesetztEinstieg}, "
+					   + $"time windows {gesetztZeit} (trains excluded: {zuege}, unchanged by exception list: {ausgenommen}).");
 	}
 }

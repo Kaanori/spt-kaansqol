@@ -1,13 +1,13 @@
 // ---------------------------------------------------------------
-//  Erkennungszeichen fuer den ConfigurationManager (das F12-Menue).
+//  Identifying marker for the ConfigurationManager (the F12 menu).
 //
-//  Der liest diese Klasse per Reflexion aus und ordnet die Felder
-//  ueber ihren NAMEN zu - die Klasse muss deshalb genau so heissen
-//  und die Felder auch. Ein fester Verweis auf den
-//  ConfigurationManager waere das Gegenteil von gut: fehlt er,
-//  wuerde das Plugin gar nicht erst laden. So bleibt er optional.
-//  (Frueher hatten AutoLaufen und Zielhilfe je eine eigene Fassung;
-//  hier sind es alle Felder in einer Klasse.)
+//  It reads this class via reflection and maps the fields
+//  by their NAME - so the class must be named exactly like this
+//  and so must the fields. A hard reference to the
+//  ConfigurationManager would be the opposite of good: if it were missing,
+//  the plugin would not even load. This way it stays optional.
+//  (AutoLaufen and Zielhilfe used to have their own version each;
+//  here all fields are in one class.)
 // ---------------------------------------------------------------
 using System;
 using BepInEx.Configuration;
@@ -16,10 +16,10 @@ namespace KaansQoL
 {
 	internal sealed class ConfigurationManagerAttributes
 	{
-		// Eigener Zeichner (z.B. Tastenlisten mit "+ Taste hinzufuegen").
+		// Custom drawer (e.g. key lists with "+ Taste hinzufuegen").
 		public Action<ConfigEntryBase> CustomDrawer;
 
-		// Hoeher = weiter oben in der Sektion (der Manager sortiert absteigend).
+		// Higher = further up in the section (the manager sorts descending).
 		public int? Order;
 
 		public bool? IsAdvanced;

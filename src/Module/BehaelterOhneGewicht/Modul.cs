@@ -1,23 +1,26 @@
 // ---------------------------------------------------------------
-//  Sicherheitsbehaelter ohne Gewicht
+//  Secure container without weight
 //
-//  Das Tragegewicht laeuft im Spiel ueber genau EINE Stelle:
+//  The carry weight in the game runs through exactly ONE place:
 //      Inventory.TotalWeight = () => Equipment.GetEquipmentWeight()
-//  Dort wird ueber alle Ausruestungsplaetze summiert. Ein Postfix
-//  zieht anschliessend den Inhalt des Sicherheitsbehaelters wieder
-//  ab - der Behaelter selbst wiegt weiter.
+//  There the sum is taken over all equipment slots. A postfix
+//  then subtracts the contents of the secure container
+//  again - the container itself keeps weighing.
 //
-//  Warum "TotalWeight - Weight" und keine eigene Summe ueber den
-//  Inhalt: so wird genau der Betrag abgezogen, den das Spiel vorher
-//  aufaddiert hat. Rechnet das Spiel den Inhalt gar nicht mit, ist
-//  die Differenz null und es passiert nichts - eine doppelte
-//  Abrechnung ist damit ausgeschlossen.
+//  Why "TotalWeight - Weight" and not an own sum over the
+//  contents: that way exactly the amount the game previously
+//  added up is subtracted. If the game does not count the contents at all,
+//  the difference is zero and nothing happens - a double
+//  accounting is thus ruled out.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using EFT.InventoryLogic;
+using EFT.UI.Builds;
 using HarmonyLib;
 
 namespace KaansQoL.BehaelterOhneGewicht
@@ -48,10 +51,11 @@ namespace KaansQoL.BehaelterOhneGewicht
 				"Writes to the log once per change how much was deducted.");
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			h.PatchAll(typeof(GewichtPatch));
-			h.PatchAll(typeof(GewichtElitePatch));
+			Aktivieren(new GewichtInventarPatch());
+			Aktivieren(new GewichtVorlagePatch());
+			Aktivieren(new GewichtElitePatch());
 		}
 	}
 
@@ -69,8 +73,8 @@ namespace KaansQoL.BehaelterOhneGewicht
 		private static float _zuletzt = -1f;
 
 		/// <summary>
-		/// Was das Spiel fuer den Inhalt des Sicherheitsbehaelters
-		/// angesetzt hat.
+		/// What the game has charged for the contents of the
+		/// secure container.
 		/// </summary>
 		public static float Inhalt(InventoryEquipment ausruestung)
 		{
@@ -96,40 +100,77 @@ namespace KaansQoL.BehaelterOhneGewicht
 				if (Modul.Protokoll.Value && Math.Abs(inhalt - _zuletzt) > 0.01f)
 				{
 					_zuletzt = inhalt;
-					Modul.Log.LogInfo($"Abzug: {inhalt:0.00} kg Inhalt "
-						+ $"(Behaelter gesamt {gesamt:0.00}, eigen {eigen:0.00})");
+					Modul.Log.LogInfo($"Deduction: {inhalt:0.00} kg contents "
+						+ $"(container total {gesamt:0.00}, own {eigen:0.00})");
 				}
 				return inhalt;
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Abzug: " + ex.Message);
+				Modul.Log.LogError("Deduction: " + ex.Message);
 				return 0f;
 			}
 		}
 	}
 
-	[HarmonyPatch(typeof(InventoryEquipment), "GetEquipmentWeight")]
-	internal static class GewichtPatch
+	// SPT 5.0 (IL2CPP): InventoryEquipment.GetEquipmentWeight is copied into all
+	// callers (SPT0001) and never runs itself. That is why the patches
+	// sit on the copies: on the inventory weight (raid display and
+	// stamina) ...
+	internal class GewichtInventarPatch : ModulePatch
 	{
-		[HarmonyPostfix]
-		private static void Danach(InventoryEquipment __instance, ref float __result)
+		protected override MethodBase GetTargetMethod()
+		{
+			// The calculating part of Inventory.TotalWeight (lambda in the constructor).
+			return AccessTools.Method(typeof(Inventory), "__ctor_b__24_0");
+		}
+
+		// 5.0-CHECK: only the game shows that the displayed weight no longer
+		// contains the container contents.
+		[PatchPostfix]
+		private static void Danach(Inventory __instance, ref float __result)
 		{
 			if (!Modul.An.Value)
 			{
 				return;
 			}
-			__result = Math.Max(0f, __result - Abzug.Inhalt(__instance));
+			__result = Math.Max(0f, __result - Abzug.Inhalt(__instance.Equipment));
 		}
 	}
 
-	// Der zweite Wert wird fuer den Ausdauer-Bonus der Kraft-Fertigkeit
-	// benutzt. Bliebe er unveraendert, waere das Gewicht an einer Stelle
-	// abgezogen und an der anderen nicht.
-	[HarmonyPatch(typeof(InventoryEquipment), "GetEquipmentWeightEliteSkill")]
-	internal static class GewichtElitePatch
+	// ... and on the weight of the equipment templates. The third copy
+	// (HideoutMannequinEquipmentScreen.UpdateWeightValue, mannequin)
+	// writes the weight directly into the display and stays unchanged.
+	internal class GewichtVorlagePatch : ModulePatch
 	{
-		[HarmonyPostfix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.PropertySetter(typeof(EquipmentBuild), nameof(EquipmentBuild.Equipment));
+		}
+
+		[PatchPostfix]
+		private static void Danach(EquipmentBuild __instance)
+		{
+			if (!Modul.An.Value)
+			{
+				return;
+			}
+			__instance._EquipmentWeight_k__BackingField =
+				Math.Max(0f, __instance._EquipmentWeight_k__BackingField - Abzug.Inhalt(__instance.Equipment));
+		}
+	}
+
+	// The second value is used for the stamina bonus of the Strength
+	// skill. If it stayed unchanged, the weight would be subtracted in one
+	// place and not in the other.
+	internal class GewichtElitePatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(InventoryEquipment), "GetEquipmentWeightEliteSkill");
+		}
+
+		[PatchPostfix]
 		private static void Danach(InventoryEquipment __instance, ref float __result)
 		{
 			if (!Modul.An.Value)

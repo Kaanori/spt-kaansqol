@@ -1,31 +1,31 @@
 // ---------------------------------------------------------------
-//  Gespraechsfolgen - Server-Teil  (frueher eigener Server-Mod GespraechsFolgen)
+//  Dialogue consequences - server part  (formerly its own server mod GespraechsFolgen)
 //
-//  Route und Antwort 1:1 uebernommen. Ist der alte Einzel-Mod noch installiert,
-//  antwortet er selbst - dieser Router reicht dann nur durch, was schon da ist.
+//  Route and response taken over 1:1. If the old standalone mod is still installed,
+//  it answers itself - this router then just passes through what is already there.
 //
-//  Ein einziger, rein LESENDER Endpunkt:
+//  A single, purely READ-ONLY endpoint:
 //
 //      /gespraechsfolgen/quests
 //
-//  Antwort (im ueblichen "data"-Umschlag):
+//  Response (in the usual "data" envelope):
 //      { "<questId>": { "t": "<haendlerId>",
 //                       "s": [Bedingung...],   // AvailableForStart
 //                       "f": [Bedingung...],   // AvailableForFinish
 //                       "x": [Bedingung...] }, // Fail
 //        ... }
-//  Bedingung: { "i": id, "c": conditionType, "n": notwendig (bool),
-//               und nur bei auswertbaren Typen zusaetzlich
-//               "z": [Ziele], "v": Wert, "m": Vergleich, "st": [Status] }
+//  Condition: { "i": id, "c": conditionType, "n": necessary (bool),
+//               and only for evaluable types additionally
+//               "z": [targets], "v": value, "m": comparison, "st": [status] }
 //
-//  Warum ueberhaupt ein Server-Teil: Der Client bekommt von SPT nur die
-//  Aufgaben, deren Vorgaenger schon erledigt sind. Gesperrte Aufgaben
-//  kennt er gar nicht - also koennte er nie sagen "diese Antwort schaltet
-//  Aufgabe X frei". Hier liegen alle Vorlagen im Speicher.
+//  Why a server part at all: the client only gets from SPT the
+//  quests whose predecessors are already done. It does not know locked
+//  quests at all - so it could never say "this reply unlocks
+//  quest X". Here all templates are in memory.
 //
-//  Es wird nichts veraendert, nichts gespeichert. Die Antwort wird beim
-//  ersten Abruf gebaut (dann sind sicher alle anderen Mods geladen,
-//  auch VisitAPI mit seinen Story-Aufgaben) und danach wiederverwendet.
+//  Nothing is changed, nothing is saved. The response is built on the
+//  first request (by then all other mods are certainly loaded,
+//  including VisitAPI with its story quests) and reused afterwards.
 // ---------------------------------------------------------------
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
@@ -52,9 +52,9 @@ public class AufgabenRouter(JsonUtil jsonUtil, HttpResponseUtil antwort, Templat
 			typeof(EmptyRequestData))
 	})
 {
-	// Typen, deren Ziel/Wert der Client wirklich auswertet. Alle anderen
-	// (Finde Gegenstand, Toete X ...) kommen nur mit Id und Typ - der Client
-	// schaut fuer die nur nach, ob sie im Profil schon als erledigt stehen.
+	// Types whose target/value the client really evaluates. All others
+	// (find item, kill X ...) only come with id and type - for those the
+	// client just checks whether the profile already lists them as done.
 	private static readonly HashSet<string> Auswertbar = new(StringComparer.Ordinal)
 	{
 		"GlobalVariableValue", "Quest", "Level", "TraderLoyalty", "TraderStanding"
@@ -98,8 +98,8 @@ public class AufgabenRouter(JsonUtil jsonUtil, HttpResponseUtil antwort, Templat
 			if (b == null)
 				continue;
 			var typ = b.ConditionType ?? "";
-			// "Notwendig" wie im Spiel (Condition.IsNecessary): entweder
-			// ausdruecklich markiert oder eine Bedingung der obersten Ebene.
+			// "Necessary" as in the game (Condition.IsNecessary): either
+			// explicitly marked or a top-level condition.
 			var notwendig = b.IsNecessary == true || string.IsNullOrEmpty(b.ParentId);
 			var eintrag = new Dictionary<string, object?>
 			{

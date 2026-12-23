@@ -1,59 +1,60 @@
 // ---------------------------------------------------------------
-//  Magazin-Tausch (Magazine Swap)  -  NEU in Kaan's QoL 1.0.0
+//  Magazine swap (Magazine Swap)  -  NEW in Kaan's QoL 1.0.0
 //
-//  Beim normalen Nachladen (R) wandert das ausgeworfene alte Magazin
-//  ab Werk in das kleinste freie Raster von Weste oder Taschen -
-//  meist also in eine 1x1-Tasche, egal woher das neue kam. Dieses
-//  Modul legt es stattdessen genau dorthin, wo das NEUE Magazin
-//  herkam: gleiches Raster, gleiche Position, gleiche Drehung.
+//  On a normal reload (R), the ejected old magazine goes
+//  out of the box into the smallest free grid of vest or pockets -
+//  so mostly into a 1x1 pocket, no matter where the new one came from. This
+//  module instead puts it exactly where the NEW magazine
+//  came from: same grid, same position, same rotation.
 //
-//  WO DER HEBEL SITZT (nachgesehen im Assembly-CSharp von SPT 4.1.6):
+//  WHERE THE LEVER IS (looked up in the Assembly-CSharp of SPT 4.1.6):
 //    InputTranslator.ReloadExternalMagazine(weapon, quickReload)
-//      sucht das neue Magazin und rechnet einen Zielplatz fuer das
-//      alte aus (GetPrioritizedGridsForUnloadedObject: Weste, dann
-//      Taschen, kleinstes Raster zuerst). Beides geht an
+//      finds the new magazine and calculates a target slot for the
+//      old one (GetPrioritizedGridsForUnloadedObject: vest, then
+//      pockets, smallest grid first). Both go to
 //      FirearmController.ReloadMag(neu, itemAddress) ->
 //      Operation.ReloadMag -> ReloadExternalMagResult.Run(...).
-//    Run() fuehrt die Bestandsaenderung aus: altes Magazin aus der
-//      Waffe in den Zielplatz (Move), neues Magazin aus seinem Fach in
-//      die Waffe (Move). Erst muss das alte raus, sonst ist der
-//      Magazinschacht belegt - und der Platz des neuen ist waehrenddessen
-//      noch besetzt. Darum geht der Zielplatz "wo das neue herkam" mit
-//      Run() allein nicht.
+//    Run() carries out the inventory change: old magazine from the
+//      weapon into the target slot (Move), new magazine from its compartment into
+//      the weapon (Move). First the old one has to get out, otherwise the
+//      magazine well is occupied - and the new one's slot is meanwhile
+//      still taken. That is why the target slot "where the new one came from" does not
+//      work with Run() alone.
 //
-//  WAS HIER PASSIERT: ein Prefix auf Run() ersetzt NUR in diesem einen
-//  Fall den Ablauf durch das, was das Spiel beim Ziehen eines Magazins
-//  auf eine Waffe per Maus ohnehin macht: ItemManipulator.Swap - beide
-//  Gegenstaende werden gleichzeitig ausgebucht und an den Platz des
-//  anderen gelegt. Das Ergebnis wird in zwei MoveResult verpackt und in
-//  ein normales ReloadExternalMagResult gesteckt, so dass Animation,
-//  Munition in der Kammer, Ergonomie usw. unveraendert weiterlaufen.
-//  Zwei kleine Postfixe sorgen nur dafuer, dass die Ereignisse fuer die
-//  Oberflaeche (RaiseEvents) und ein Zurueckrollen (RollBack) in der
-//  Reihenfolge laufen, die Swap selbst benutzt: erst beide raus, dann
-//  beide rein.
+//  WHAT HAPPENS HERE: a prefix on Run() replaces the procedure ONLY in this one
+//  case with what the game does anyway when you drag a magazine
+//  onto a weapon with the mouse: ItemManipulator.Swap - both
+//  items are removed at the same time and put in each other's
+//  place. The result is wrapped into two MoveResult and put into
+//  a normal ReloadExternalMagResult, so that animation,
+//  round in the chamber, ergonomics etc. carry on unchanged.
+//  Two small postfixes only make sure that the events for the
+//  UI (RaiseEvents) and a rollback (RollBack) run in the
+//  order that Swap itself uses: first both out, then
+//  both in.
 //
-//  WANN NICHTS PASSIERT (dann laeuft das Spiel wie gewohnt):
-//    - Schnellnachladen (doppeltes R): das alte Magazin faellt absichtlich
-//      zu Boden.
-//    - Das neue Magazin steckt nicht in einem Raster (z.B. in einem Fach).
-//    - Das alte Magazin passt dort nicht hin (andere Form/Drehung).
-//    - Eines der beiden ist per Pin-Symbol angeheftet.
-//    - Bots und andere Spieler (nur der eigene Spieler wird angefasst).
-//    - Jeder Fehler im Modul: es rollt zurueck und laesst das Spiel ran.
+//  WHEN NOTHING HAPPENS (then the game runs as usual):
+//    - Quick reload (double R): the old magazine deliberately drops
+//      to the ground.
+//    - The new magazine is not in a grid (e.g. in a compartment).
+//    - The old magazine does not fit there (different shape/rotation).
+//    - One of the two is pinned with the pin icon.
+//    - Bots and other players (only your own player is touched).
+//    - Any error in the module: it rolls back and lets the game take over.
 //
-//  OPTIONEN (beide aus):
-//    Leere Magazine in den Rucksack  - ein LEERES altes Magazin geht
-//      zuerst in den Rucksack (Vorrang vor dem Tausch).
-//    Nie Magazine in die Taschen     - weder der Tausch noch die
-//      Spiel-Auswahl legen ein Magazin in die Taschen; gibt es sonst
-//      nirgends Platz, bleibt es beim Spiel-Verhalten (Taschen), damit
-//      das Magazin nicht auf dem Boden landet.
+//  OPTIONS (both off):
+//    Empty magazines into the backpack  - an EMPTY old magazine goes
+//      into the backpack first (takes priority over the swap).
+//    Never magazines into the pockets   - neither the swap nor the
+//      game's choice put a magazine into the pockets; if there is no room
+//      anywhere else, the game behaviour (pockets) applies, so that
+//      the magazine does not end up on the ground.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using Comfort.Common;
@@ -76,7 +77,7 @@ namespace KaansQoL.MagazineSwap
 			+ "(same container, same position and rotation) if it fits. Otherwise the game behaves as usual. "
 			+ "Quick reload (double R) is not changed.";
 
-		// Neues Modul: keine alte Mod, keine alte cfg.
+		// New module: no old mod, no old cfg.
 
 		protected override void BindSettings(ConfigFile cfg)
 		{
@@ -93,11 +94,11 @@ namespace KaansQoL.MagazineSwap
 				"Writes where each ejected magazine went (swap, backpack, vanilla) to the BepInEx console.");
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			h.PatchAll(typeof(LadenPatch));
-			h.PatchAll(typeof(EreignissePatch));
-			h.PatchAll(typeof(ZurueckrollenPatch));
+			Aktivieren(new LadenPatch());
+			Aktivieren(new EreignissePatch());
+			Aktivieren(new ZurueckrollenPatch());
 		}
 	}
 
@@ -113,10 +114,29 @@ namespace KaansQoL.MagazineSwap
 
 		internal static ConfigEntry<bool> Protokoll;
 
-		// Ergebnisse, die WIR gebaut haben (Tausch). Nur fuer sie gelten die
-		// angepassten Ereignis-/Rollback-Reihenfolgen.
-		internal static readonly ConditionalWeakTable<Player.FirearmController.ReloadExternalMagResult, object> Getauscht =
-			new ConditionalWeakTable<Player.FirearmController.ReloadExternalMagResult, object>();
+		// Results that WE have built (swap). Only for them do the
+		// adjusted event/rollback orders apply.
+		// A list instead of ConditionalWeakTable: under IL2CPP a
+		// weak table is tied to the C# wrapper object, not the game object. An entry
+		// is only needed while the reload operation is running.
+		private const int MerkGrenze = 64;
+
+		private static readonly List<Player.FirearmController.ReloadExternalMagResult> _getauscht =
+			new List<Player.FirearmController.ReloadExternalMagResult>();
+
+		internal static void MerkeTausch(Player.FirearmController.ReloadExternalMagResult r)
+		{
+			if (_getauscht.Count >= MerkGrenze)
+			{
+				_getauscht.RemoveAt(0);
+			}
+			_getauscht.Add(r);
+		}
+
+		internal static bool IstTausch(Player.FirearmController.ReloadExternalMagResult r)
+		{
+			return _getauscht.Contains(r);
+		}
 
 		internal static void Melde(string text)
 		{
@@ -127,7 +147,7 @@ namespace KaansQoL.MagazineSwap
 		}
 	}
 
-	/// <summary>Hilfen zum Suchen von Zielplaetzen.</summary>
+	/// <summary>Helpers for finding target slots.</summary>
 	internal static class Plaetze
 	{
 		internal static bool IstEigenerSpieler(InventoryController steuerung)
@@ -137,16 +157,16 @@ namespace KaansQoL.MagazineSwap
 				return false;
 			}
 			Player spieler = Singleton<GameWorld>.Instance?.MainPlayer;
-			return spieler != null && ReferenceEquals(spieler.InventoryController, steuerung);
+			return spieler != null && spieler.InventoryController == steuerung;
 		}
 
 		private static Grid[] Raster(Item behaelter)
 		{
 			CompoundItem c = behaelter as CompoundItem;
-			return c == null ? new Grid[0] : c.Grids;
+			return c == null || c.Grids == null ? new Grid[0] : (Grid[])c.Grids;
 		}
 
-		/// <summary>Erster Platz im Rucksack, der das Magazin aufnimmt.</summary>
+		/// <summary>First slot in the backpack that takes the magazine.</summary>
 		internal static GridItemAddress InRucksack(InventoryEquipment ausruestung, Item magazin)
 		{
 			Item rucksack = ausruestung.GetSlot(EquipmentSlot.Backpack).ContainedItem;
@@ -162,8 +182,8 @@ namespace KaansQoL.MagazineSwap
 		}
 
 		/// <summary>
-		/// Wie die Spiel-Auswahl (kleinstes Raster mit Platz zuerst), aber nur Weste, dann
-		/// Rucksack - nie die Taschen.
+		/// Like the game's choice (smallest grid with room first), but only vest, then
+		/// backpack - never the pockets.
 		/// </summary>
 		internal static GridItemAddress OhneTaschen(InventoryEquipment ausruestung, Item magazin)
 		{
@@ -183,18 +203,21 @@ namespace KaansQoL.MagazineSwap
 		}
 	}
 
-	[HarmonyPatch(typeof(Player.FirearmController.ReloadExternalMagResult),
-		nameof(Player.FirearmController.ReloadExternalMagResult.Run))]
-	internal static class LadenPatch
+	internal class LadenPatch : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(Player.FirearmController.ReloadExternalMagResult), nameof(Player.FirearmController.ReloadExternalMagResult.Run));
+		}
+
+		[PatchPrefix]
 		private static bool Vorher(ItemController itemController, Weapon weapon, Magazine nextMagazine,
 			bool quickReload, bool isKnownMalfunction, ref ItemAddress vestTargetAddress,
 			ref Option<Player.FirearmController.ReloadExternalMagResult> __result)
 		{
 			try
 			{
-				// Schnellnachladen: das alte Magazin faellt absichtlich zu Boden.
+				// Quick reload: the old magazine deliberately drops to the ground.
 				if (!Modul.An.Value || quickReload || weapon == null || nextMagazine == null)
 				{
 					return true;
@@ -211,7 +234,7 @@ namespace KaansQoL.MagazineSwap
 				}
 				InventoryEquipment ausruestung = steuerung.Inventory.Equipment;
 
-				// 1) Leeres Magazin zuerst in den Rucksack (das Spiel legt es dann dorthin).
+				// 1) Empty magazine into the backpack first (the game then puts it there).
 				if (Modul.LeereInRucksack.Value && alt.Count == 0)
 				{
 					GridItemAddress rucksack = Plaetze.InRucksack(ausruestung, alt);
@@ -223,13 +246,15 @@ namespace KaansQoL.MagazineSwap
 					}
 				}
 
-				// 2) Tausch: altes Magazin an den Platz des neuen.
+				// 2) Swap: old magazine into the new one's slot.
+				// 5.0-CHECK: __result is a struct of the game (Option<T>) that is returned here from the
+				// prefix; only a reload in game shows whether it arrives intact.
 				if (Tausch.Versuchen(itemController, weapon, alt, nextMagazine, isKnownMalfunction, ref __result))
 				{
 					return false;
 				}
 
-				// 3) Spiel-Auswahl, aber ohne Taschen.
+				// 3) Game's choice, but without pockets.
 				if (Modul.NieInTaschen.Value && Plaetze.InTaschen(vestTargetAddress))
 				{
 					GridItemAddress anders = Plaetze.OhneTaschen(ausruestung, alt);
@@ -252,14 +277,14 @@ namespace KaansQoL.MagazineSwap
 	internal static class Tausch
 	{
 		/// <summary>
-		/// Ersetzt ReloadExternalMagResult.Run fuer den Tausch-Fall. Liefert true, wenn das Ergebnis
-		/// (Erfolg ODER Fehler) gesetzt ist; false = das Spiel soll ganz normal laufen.
-		/// Bis zum Setzen von true bleibt der Bestand unveraendert (sonst wird zurueckgerollt).
+		/// Replaces ReloadExternalMagResult.Run for the swap case. Returns true if the result
+		/// (success OR error) is set; false = the game should run completely normally.
+		/// Until true is set, the inventory stays unchanged (otherwise it is rolled back).
 		/// </summary>
 		internal static bool Versuchen(ItemController steuerung, Weapon weapon, Magazine alt, Magazine neu,
 			bool isKnownMalfunction, ref Option<Player.FirearmController.ReloadExternalMagResult> ergebnis)
 		{
-			// Platz des neuen Magazins: muss ein Rasterplatz sein.
+			// Slot of the new magazine: must be a grid slot.
 			GridItemAddress platz = neu.Parent as GridItemAddress;
 			if (platz == null)
 			{
@@ -269,7 +294,7 @@ namespace KaansQoL.MagazineSwap
 			{
 				return false;
 			}
-			// Angeheftete Gegenstaende fasst das Spiel beim normalen Verschieben gesondert an.
+			// The game handles pinned items specially on a normal move.
 			if (neu.PinLockState != EItemPinLockState.Free || alt.PinLockState != EItemPinLockState.Free)
 			{
 				return false;
@@ -281,7 +306,7 @@ namespace KaansQoL.MagazineSwap
 			}
 			ItemAddress fachAdresse = fach.CreateItemAddress();
 
-			// Probe ohne Folgen: passt das alte Magazin auf den Platz des neuen?
+			// Trial without consequences: does the old magazine fit into the new one's slot?
 			OperationResult<SwapResult> probe = ItemManipulator.Swap(alt, platz, neu, fachAdresse, steuerung, simulate: true);
 			if (probe.Failed)
 			{
@@ -289,7 +314,7 @@ namespace KaansQoL.MagazineSwap
 				return false;
 			}
 
-			// Wie im Spiel: Kammer, Zustand merken.
+			// As in the game: remember chamber, state.
 			Slot kammer = weapon.HasChambers ? weapon.Chambers[0] : null;
 			Ammo patrone = kammer?.ContainedItem as Ammo;
 
@@ -299,49 +324,57 @@ namespace KaansQoL.MagazineSwap
 				return false;
 			}
 			SwapResult sw = tausch.Value;
-			List<UnbindResult> loesenAlt = new List<UnbindResult>();
-			List<UnbindResult> loesenNeu = new List<UnbindResult>();
-			OperationResult<RemoveResult> ausKammer = default(OperationResult<RemoveResult>);
-			OperationResult<IItemOperationResult> nachladen = default(OperationResult<IItemOperationResult>);
+			var loesenAlt = new Il2CppSystem.Collections.Generic.List<UnbindResult>();
+			var loesenNeu = new Il2CppSystem.Collections.Generic.List<UnbindResult>();
+			// Under IL2CPP OperationResult is a class: default() would be null.
+			// So remember the values ourselves (null = nothing happened).
+			RemoveResult ausKammer = null;
+			IItemOperationResult nachladen = null;
 
 			void ZurueckRollen()
 			{
-				nachladen.Value?.RollBack();
+				nachladen?.RollBack();
 				foreach (UnbindResult u in loesenNeu) u.RollBack();
 				foreach (UnbindResult u in loesenAlt) u.RollBack();
 				sw.RollBack();
-				ausKammer.Value?.RollBack();
+				ausKammer?.RollBack();
 			}
 
 			try
 			{
-				// Patrone aus der Kammer (wie im Spiel, wenn der Verschluss geoeffnet werden muss).
+				// Cartridge from the chamber (as in the game when the bolt has to be opened).
 				Weapon.EMalfunctionState zustand = weapon.MalfState.State;
 				if (zustand == Weapon.EMalfunctionState.Misfire)
 				{
 					weapon.MalfState.ChangeStateSilent(Weapon.EMalfunctionState.None);
 				}
-				ausKammer = (patrone == null || !weapon.MustBoltBeOpennedForExternalReload)
-					? default(OperationResult<RemoveResult>)
-					: ItemManipulator.Remove(patrone, steuerung);
-				weapon.MalfState.ChangeStateSilent(zustand);
-				if (ausKammer.Failed)
+				OperationResult<RemoveResult> entnahme = null;
+				if (patrone != null && weapon.MustBoltBeOpennedForExternalReload)
 				{
-					sw.RollBack();
-					ergebnis = ausKammer.Error;
-					return true;
+					entnahme = ItemManipulator.Remove(patrone, steuerung);
+				}
+				weapon.MalfState.ChangeStateSilent(zustand);
+				if (entnahme != null)
+				{
+					if (entnahme.Failed)
+					{
+						sw.RollBack();
+						ergebnis = entnahme.Error;
+						return true;
+					}
+					ausKammer = entnahme.Value;
 				}
 
-				// Schnellleisten-Bindungen loesen, wie es ItemManipulator.Move fuer beide taete.
-				ItemManipulator.TryUnbindItems(steuerung, alt, in loesenAlt, simulate: false);
-				ItemManipulator.TryUnbindItems(steuerung, neu, in loesenNeu, simulate: false);
+				// Release quick bar bindings, as ItemManipulator.Move would for both.
+				ItemManipulator.TryUnbindItems(steuerung, alt, ref loesenAlt, simulate: false);
+				ItemManipulator.TryUnbindItems(steuerung, neu, ref loesenNeu, simulate: false);
 
 				MoveResult altBewegt = new MoveResult(sw.Item, sw._from, sw.To, steuerung,
 					sw._destroyResult1, sw._removeResult1, sw._addResult1, null, loesenAlt, null);
 				MoveResult neuBewegt = new MoveResult(sw.Item2, sw._from2, sw.To2, steuerung,
 					sw._destroyResult2, sw._removeResult2, sw._addResult2, null, loesenNeu, null);
 
-				// Ab hier wie ReloadExternalMagResult.Run.
+				// From here on like ReloadExternalMagResult.Run.
 				bool passt = neu.IsAmmoCompatible(weapon.Chambers);
 				if ((kammer != null && kammer.ContainedItem == null && neu.Count > 0) & passt)
 				{
@@ -354,41 +387,42 @@ namespace KaansQoL.MagazineSwap
 					}
 					if (darf)
 					{
-						nachladen = neu.Cartridges.PopTo(steuerung, kammer.CreateItemAddress());
+						OperationResult<IItemOperationResult> gezogen = neu.Cartridges.PopTo(steuerung, kammer.CreateItemAddress());
 						if (zustand2 != Weapon.EMalfunctionState.None)
 						{
 							weapon.MalfState.ChangeStateSilent(zustand2);
 						}
-						if (nachladen.Failed)
+						if (gezogen.Failed)
 						{
-							Error fehler = nachladen.Error;
+							Error fehler = gezogen.Error;
 							foreach (UnbindResult u in loesenNeu) u.RollBack();
 							foreach (UnbindResult u in loesenAlt) u.RollBack();
 							sw.RollBack();
-							ausKammer.Value?.RollBack();
+							ausKammer?.RollBack();
 							ergebnis = fehler;
 							return true;
 						}
+						nachladen = gezogen.Value;
 					}
 				}
 
 				Player.FirearmController.ReloadExternalMagResult r = new Player.FirearmController.ReloadExternalMagResult(
-					steuerung, ausKammer.Value, null, altBewegt, neuBewegt, nachladen.Value, weapon, passt, false, isKnownMalfunction);
-				Modul.Getauscht.Add(r, new object());
+					steuerung, ausKammer, null, altBewegt, neuBewegt, nachladen, weapon, passt, false, isKnownMalfunction);
+				Modul.MerkeTausch(r);
 				ergebnis = r;
 				Modul.Melde("swapped: old magazine -> " + sw.To);
 				return true;
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Magazine Swap: Tausch gescheitert, Bestand wird zurueckgerollt - " + ex);
+				Modul.Log.LogError("Magazine Swap: swap failed, rolling back the inventory - " + ex);
 				try
 				{
 					ZurueckRollen();
 				}
 				catch (Exception ex2)
 				{
-					Modul.Log.LogError("Magazine Swap: Rollback gescheitert - " + ex2);
+					Modul.Log.LogError("Magazine Swap: rollback failed - " + ex2);
 				}
 				return false;
 			}
@@ -396,18 +430,21 @@ namespace KaansQoL.MagazineSwap
 	}
 
 	/// <summary>
-	/// Ereignisse fuer die Oberflaeche in Swap-Reihenfolge: erst beide Entnahmen, dann beide Ablagen.
-	/// (Im Original kaeme die Ablage des alten Magazins VOR der Entnahme des neuen - am selben Platz.)
+	/// Events for the UI in Swap order: first both removals, then both placements.
+	/// (In the original the old magazine's placement would come BEFORE the new one's removal - at the same slot.)
 	/// </summary>
-	[HarmonyPatch(typeof(Player.FirearmController.ReloadExternalMagResult),
-		nameof(Player.FirearmController.ReloadExternalMagResult.RaiseEvents))]
-	internal static class EreignissePatch
+	internal class EreignissePatch : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(Player.FirearmController.ReloadExternalMagResult), nameof(Player.FirearmController.ReloadExternalMagResult.RaiseEvents));
+		}
+
+		[PatchPrefix]
 		private static bool Vorher(Player.FirearmController.ReloadExternalMagResult __instance,
 			ItemController controller, CommandStatus status)
 		{
-			if (!Modul.Getauscht.TryGetValue(__instance, out _))
+			if (!Modul.IstTausch(__instance))
 			{
 				return true;
 			}
@@ -424,7 +461,7 @@ namespace KaansQoL.MagazineSwap
 			return false;
 		}
 
-		// MoveResult.RaiseEvents ohne den letzten Schritt (Ablage).
+		// MoveResult.RaiseEvents without the last step (placement).
 		private static void Entnahme(MoveResult m, IItemOwner controller, CommandStatus status)
 		{
 			if (m._setPinLockResults != null)
@@ -444,15 +481,18 @@ namespace KaansQoL.MagazineSwap
 		}
 	}
 
-	/// <summary>Zurueckrollen in Swap-Reihenfolge: erst beide Ablagen weg, dann beide Entnahmen zurueck.</summary>
-	[HarmonyPatch(typeof(Player.FirearmController.ReloadExternalMagResult),
-		nameof(Player.FirearmController.ReloadExternalMagResult.RollBack))]
-	internal static class ZurueckrollenPatch
+	/// <summary>Roll back in Swap order: first undo both placements, then restore both removals.</summary>
+	internal class ZurueckrollenPatch : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(Player.FirearmController.ReloadExternalMagResult), nameof(Player.FirearmController.ReloadExternalMagResult.RollBack));
+		}
+
+		[PatchPrefix]
 		private static bool Vorher(Player.FirearmController.ReloadExternalMagResult __instance)
 		{
-			if (!Modul.Getauscht.TryGetValue(__instance, out _))
+			if (!Modul.IstTausch(__instance))
 			{
 				return true;
 			}

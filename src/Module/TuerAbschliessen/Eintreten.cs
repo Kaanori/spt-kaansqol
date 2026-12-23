@@ -1,39 +1,40 @@
 // ---------------------------------------------------------------
-//  Jede Tuer eintretbar
+//  Every door breachable
 //
-//  Das Spiel kann Tueren eintreten, laesst es aber nur selten zu.
-//  Vier Huerden stehen im Weg, und jede einzelne genuegt, damit
-//  der Menueeintrag grau bleibt oder der Tritt ins Leere geht:
+//  The game can breach doors, but only rarely allows it.
+//  Four hurdles are in the way, and each one alone is enough for
+//  the menu entry to stay grey or the kick to hit nothing:
 //
-//   1. Zwei Schalter je Tuer, von BSG im Editor gesetzt:
-//      CanBeBreached und CanInteractWithBreach. Bei den meisten
-//      Tueren steht mindestens einer auf false.
-//   2. Door.IsBreachAngle - man muss halbwegs frontal stehen.
-//   3. Door.BreachSuccessRoll - die Tuer muss sich VON EINEM WEG
-//      oeffnen; von der falschen Seite misslingt es immer.
-//   4. Im Liegen bleibt der Eintrag grau.
+//   1. Two switches per door, set by BSG in the editor:
+//      CanBeBreached and CanInteractWithBreach. On most
+//      doors at least one of them is false.
+//   2. Door.IsBreachAngle - you have to stand roughly head-on.
+//   3. Door.BreachSuccessRoll - the door must open AWAY FROM
+//      you; from the wrong side it always fails.
+//   4. While prone the entry stays grey.
 //
-//  WO DER HEBEL SITZT: Der Menueeintrag "Breach" wird IMMER
-//  angehaengt, sobald die Tuer zu oder abgeschlossen ist - nur
-//  sein Disabled-Kennzeichen wechselt. Es genuegt also, dieses
-//  Kennzeichen zu loeschen, statt die Pruefungen einzeln
-//  auszuhebeln.
+//  WHERE THE LEVER IS: the menu entry "Breach" is ALWAYS
+//  appended as soon as the door is shut or locked - only
+//  its Disabled flag changes. So it is enough to clear this
+//  flag instead of overriding the checks
+//  one by one.
 //
-//  Ob der Tritt gelingt, entscheidet spaeter ein einziges Feld:
-//  MovementContext.NextBreachResult. In BreachDoorState steht
-//      if (MovementContext.NextBreachResult) -> Tuer fliegt auf
+//  Whether the kick succeeds is decided later by a single field:
+//  MovementContext.NextBreachResult. In BreachDoorState there is
+//      if (MovementContext.NextBreachResult) -> door flies open
 //      else                                  -> FailBreach
-//  Dieses Feld setzen wir auf true.
+//  We set this field to true.
 //
-//  ABSICHTLICH NICHT Door.BreachSuccessRoll GEPATCHT: dieselbe
-//  Methode fragt auch BotDoorOpener ab. Dort einzugreifen wuerde
-//  jedem Scav jede Tuer oeffnen. MovementContext haben aber auch
-//  Bots - darum wirkt der Patch nur bei IsYourPlayer.
+//  DELIBERATELY NOT PATCHING Door.BreachSuccessRoll: the same
+//  method is also queried by BotDoorOpener. Intervening there would
+//  open every door to every Scav. Bots have a MovementContext
+//  too, though - that is why the patch only acts with IsYourPlayer.
 //
-//  BOTS: Ob ein Bot eintritt, wuerfelt BotDoorOpener.TryPassCurrentDoor
-//  einmal je Tuer (BREACH_CHANCE_100) in _doBreach. Ist das false,
-//  oeffnet er die Tuer normal. Genau diese Entscheidung setzen wir.
+//  BOTS: whether a bot breaches is rolled by BotDoorOpener.TryPassCurrentDoor
+//  once per door (BREACH_CHANCE_100) into _doBreach. If that is false,
+//  it opens the door normally. Exactly this decision is what we set.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Reflection;
 using EFT;
@@ -43,11 +44,14 @@ using HarmonyLib;
 
 namespace KaansQoL.TuerAbschliessen
 {
-	// 1) Den Menueeintrag freischalten.
-	[HarmonyPatch]
-	internal static class EintretenFreischalten
+	// 1) Unlock the menu entry.
+	internal class EintretenFreischalten : ModulePatch
 	{
-		[HarmonyTargetMethod]
+		protected override MethodBase GetTargetMethod()
+		{
+			return Ziel();
+		}
+
 		internal static MethodBase Ziel()
 		{
 			Func<GamePlayerOwner, Door, AvailableInteractionState> zeiger =
@@ -55,7 +59,7 @@ namespace KaansQoL.TuerAbschliessen
 			return zeiger.Method;
 		}
 
-		[HarmonyPostfix]
+		[PatchPostfix]
 		internal static void Nachher(GamePlayerOwner owner, Door door, AvailableInteractionState __result)
 		{
 			try
@@ -69,8 +73,8 @@ namespace KaansQoL.TuerAbschliessen
 					return;
 				}
 
-				// Die beiden Schalter gleich mitziehen: andere Stellen im
-				// Spiel fragen sie ebenfalls ab.
+				// Pull the two switches along right away: other places in the
+				// game query them too.
 				door.CanBeBreached = true;
 				door.CanInteractWithBreach = true;
 
@@ -81,13 +85,13 @@ namespace KaansQoL.TuerAbschliessen
 					{
 						continue;
 					}
-					// Eine Tuer, die das Spiel gar nicht bedienen laesst,
-					// bleibt gesperrt - da wuerde ein Tritt nur haengen.
+					// A door that the game does not allow operating at all
+					// stays blocked - a kick would only hang there.
 					eintrag.Disabled = !door.Operatable;
 					if (Modul.Protokoll.Value)
 					{
-						Modul.Log.LogInfo("Eintreten freigeschaltet an " + door.Id
-							+ " (Zustand " + door.DoorState + ")");
+						Modul.Log.LogInfo("Kick-in enabled on " + door.Id
+							+ " (state " + door.DoorState + ")");
 					}
 					break;
 				}
@@ -99,25 +103,28 @@ namespace KaansQoL.TuerAbschliessen
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Eintreten-Menue - " + ex);
+				Modul.Log.LogError("Lock doors: kick-in menu - " + ex);
 			}
 		}
 	}
 
-	// 2) Den Tritt gelingen lassen.
-	[HarmonyPatch]
-	internal static class EintretenGelingt
+	// 2) Let the kick succeed.
+	internal class EintretenGelingt : ModulePatch
 	{
-		[HarmonyTargetMethod]
+		protected override MethodBase GetTargetMethod()
+		{
+			return Ziel();
+		}
+
 		internal static MethodBase Ziel()
 		{
 			return AccessTools.Method(
 				typeof(MovementContext),
 				nameof(MovementContext.StartDoorBreak),
-				new Type[] { typeof(WorldInteractiveObject), typeof(InteractionResult), typeof(Action) });
+				new Type[] { typeof(WorldInteractiveObject), typeof(InteractionResult), typeof(Il2CppSystem.Action) });
 		}
 
-		[HarmonyPostfix]
+		[PatchPostfix]
 		internal static void Nachher(MovementContext __instance)
 		{
 			try
@@ -126,32 +133,36 @@ namespace KaansQoL.TuerAbschliessen
 				{
 					return;
 				}
-				// Nur die eigene Figur - Bots laufen ueber denselben Weg.
+				// Only your own character - bots go through the same path.
 				if (__instance._player == null || !__instance._player.IsYourPlayer)
 				{
 					return;
 				}
 
-				// Erst das Ergebnis selbst - daran haengt in BreachDoorState
-				// die Entscheidung zwischen "Tuer fliegt auf" und "Fehltritt".
+				// First the result itself - in BreachDoorState the
+				// decision between "door flies open" and "misstep" depends on it.
 				__instance.NextBreachResult = true;
-				// Dann die Animation: das Original hat sie mit dem
-				// gewuerfelten Wert schon gesetzt, sonst tritt die Figur
-				// sichtbar daneben, waehrend die Tuer aufgeht.
+				// Then the animation: the original has already set it with the
+				// rolled value, otherwise the character visibly kicks
+				// past it while the door opens.
 				__instance.PlayerAnimatorSetKickSucceed(true);
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Eintreten-Ergebnis - " + ex);
+				Modul.Log.LogError("Lock doors: kick-in result - " + ex);
 			}
 		}
 	}
 
-	// 3) Bots treten nicht ein: ihre Wuerfel-Entscheidung vorwegnehmen.
-	[HarmonyPatch(typeof(BotDoorOpener), nameof(BotDoorOpener.TryPassCurrentDoor))]
-	internal static class BotsTretenNichtEin
+	// 3) Bots do not breach: pre-empt their dice-roll decision.
+	internal class BotsTretenNichtEin : ModulePatch
 	{
-		[HarmonyPrefix]
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(BotDoorOpener), nameof(BotDoorOpener.TryPassCurrentDoor));
+		}
+
+		[PatchPrefix]
 		internal static void Vorher(BotDoorOpener __instance)
 		{
 			if (Modul.BotsTretenEin.Value || __instance._breachRolledForCurrentDoor)

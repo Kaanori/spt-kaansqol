@@ -1,18 +1,19 @@
-using System;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
+using Audio.AmbientSubsystem;
 using EFT.Weather;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace KaansQoL.Windstille
 {
-	// Das Spiel klemmt die Ziellautstaerke der Windschleife hart auf
-	// mindestens 0,2 fest (WindAmbientBlender.method_7 ->
-	// Mathf.Clamp(..., 0.2f, 1f)). Bei Windstaerke 0 rauscht es deshalb
-	// weiter. Dieses Modul zieht die Lautstaerke nach dem Takt des
-	// Blenders wieder herunter - abhaengig vom echten Windwert.
+	// The game hard-clamps the target volume of the wind loop to
+	// at least 0.2 (WindAmbientBlender.method_7 ->
+	// Mathf.Clamp(..., 0.2f, 1f)). So at wind strength 0 it keeps
+	// rustling. This module pulls the volume back down after the
+	// blender's tick - depending on the real wind value.
 	internal sealed class WindstilleModule : QolModule
 	{
 		public override string Id => "Windstille";
@@ -51,23 +52,9 @@ namespace KaansQoL.Windstille
 				"Writes the calculated volume to the log. For troubleshooting only.");
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			Type blender = AccessTools.TypeByName("Audio.AmbientSubsystem.WindAmbientBlender");
-			if (blender == null)
-			{
-				Plugin.Log.LogError("[Windstille] Klasse WindAmbientBlender nicht gefunden - das Modul tut nichts.");
-				return;
-			}
-			Modul.FeldQuelle = AccessTools.Field(blender, "_windSource");
-			Modul.FeldMischQuelle = AccessTools.Field(blender, "_windMixSource");
-			MethodInfo takt = AccessTools.Method(blender, "ManualUpdate");
-			if (Modul.FeldQuelle == null || takt == null)
-			{
-				Plugin.Log.LogError("[Windstille] _windSource oder ManualUpdate fehlen - EFT hat die Klasse geaendert.");
-				return;
-			}
-			h.Patch(takt, postfix: new HarmonyMethod(typeof(Daempfer), nameof(Daempfer.Nachher)));
+			Aktivieren(new Daempfer());
 		}
 	}
 
@@ -78,16 +65,19 @@ namespace KaansQoL.Windstille
 		internal static ConfigEntry<float> LautstaerkeFlaute;
 		internal static ConfigEntry<float> LautstaerkeWind;
 		internal static ConfigEntry<bool> Protokoll;
-
-		internal static FieldInfo FeldQuelle;
-		internal static FieldInfo FeldMischQuelle;
 	}
 
-	internal static class Daempfer
+	internal class Daempfer : ModulePatch
 	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(WindAmbientBlender), nameof(WindAmbientBlender.ManualUpdate));
+		}
+
 		private static float _zuletzt = -1f;
 
-		public static void Nachher(object __instance)
+		[PatchPostfix]
+		private static void Nachher(WindAmbientBlender __instance)
 		{
 			if (!Modul.Eingeschaltet.Value || __instance == null)
 			{
@@ -96,10 +86,10 @@ namespace KaansQoL.Windstille
 			try
 			{
 				float staerke = 0f;
-				WeatherController w = WeatherController.Instance;
+				IWeatherController w = WeatherController.Instance;
 				if (w != null)
 				{
-					staerke = w.WeatherCurve.Wind.magnitude;
+					staerke = w.WeatherCurve?.Wind.magnitude ?? 0f;
 				}
 
 				float grenze;
@@ -110,22 +100,22 @@ namespace KaansQoL.Windstille
 				}
 				else
 				{
-					// ab der Schwelle sanft auf die volle Lautstaerke hochziehen,
-					// damit es keinen hoerbaren Sprung gibt
+					// from the threshold on, ramp gently up to the full volume
+					// so that there is no audible jump
 					float anteil = (schwelle >= 1f) ? 1f : ((staerke - schwelle) / (1f - schwelle));
 					grenze = Mathf.Lerp(Modul.LautstaerkeFlaute.Value, Modul.LautstaerkeWind.Value,
 						Mathf.Clamp01(anteil));
 				}
 
-				// Nur deckeln, nie hochsetzen und nie multiplizieren - sonst
-				// wuerde sich der Wert Bild fuer Bild gegen null schaukeln.
-				Deckeln(Modul.FeldQuelle, __instance, grenze);
-				Deckeln(Modul.FeldMischQuelle, __instance, grenze);
+				// Only cap, never raise and never multiply - otherwise
+				// the value would spiral towards zero frame by frame.
+				Deckeln(__instance._windSource, grenze);
+				Deckeln(__instance._windMixSource, grenze);
 
 				if (Modul.Protokoll.Value && Mathf.Abs(grenze - _zuletzt) > 0.01f)
 				{
 					_zuletzt = grenze;
-					Debug.Log($"[Windstille] Windstaerke {staerke:0.00} -> Obergrenze {grenze:0.00}");
+					Debug.Log($"[Calm Wind] wind strength {staerke:0.00} -> upper limit {grenze:0.00}");
 				}
 			}
 			catch
@@ -133,13 +123,8 @@ namespace KaansQoL.Windstille
 			}
 		}
 
-		private static void Deckeln(FieldInfo feld, object halter, float grenze)
+		private static void Deckeln(AudioSource quelle, float grenze)
 		{
-			if (feld == null)
-			{
-				return;
-			}
-			AudioSource quelle = feld.GetValue(halter) as AudioSource;
 			if (quelle != null && quelle.volume > grenze)
 			{
 				quelle.volume = grenze;

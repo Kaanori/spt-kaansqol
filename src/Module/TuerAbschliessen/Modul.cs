@@ -1,58 +1,60 @@
 // ---------------------------------------------------------------
-//  Tuer abschliessen
+//  Lock door
 //
-//  Haengt den Eintrag "Abschliessen" ins Tuermenue. Damit laesst
-//  sich eine Tuer, die man mit dem Schluessel aufgesperrt und
-//  danach wieder zugemacht hat, erneut verriegeln.
+//  Adds the entry "Abschliessen" to the door menu. With it
+//  a door that you have unlocked with the key and
+//  then closed again can be bolted once more.
 //
-//  WARUM DAS UEBERHAUPT GEHT: Das Spiel kann es bereits. In
-//  EFT.Interactive.WorldInteractiveObject steht eine fertige,
-//  oeffentliche Methode Lock():
+//  WHY THIS WORKS AT ALL: the game can already do it. In
+//  EFT.Interactive.WorldInteractiveObject there is a finished,
+//  public method Lock():
 //
 //      _interaction.ResultState = EDoorState.Locked;
 //      DoorState = EDoorState.Locked;
 //      CurrentAngle = GetAngle(DoorState);
 //
-//  Auch EInteractionType.Lock gibt es. BSG hat den Menueeintrag
-//  nur nie verdrahtet: EFT.InteractionContextHelper
-//  .GetAvailableActions(GamePlayerOwner, Door) kennt genau
-//  OpenDoor, CloseDoor, Breach und die drei grauen Taktik-
-//  Eintraege. Hier wird nichts nachgebaut - wir haengen uns mit
-//  einem Postfix hinter diese Methode und legen einen Eintrag
-//  obendrauf.
+//  EInteractionType.Lock exists too. BSG just never
+//  wired up the menu entry: EFT.InteractionContextHelper
+//  .GetAvailableActions(GamePlayerOwner, Door) knows exactly
+//  OpenDoor, CloseDoor, Breach and the three grey tactical
+//  entries. Nothing is rebuilt here - we hook in with
+//  a postfix behind this method and put one entry
+//  on top.
 //
-//  Door.Interact(..., EInteractionType.Lock) ALLEIN LAEUFT INS LEERE.
-//  Die Basisklasse verarbeitet Lock, aber Door ueberschreibt
-//  Interact und ihr Schalter kennt nur Open, Close, Unlock und
-//  Breach. Bis 1.1.0 darum direkt door.Lock() - stumm, ohne Hand.
-//  SEIT 1.1.1 laufen Ab- und Aufschliessen ueber den Bedienweg des
-//  Spiels (Player.StartInteraction), mit Schluessel-Animation und
-//  demselben Schloss-Klang wie das Aufsperren; den fehlenden
-//  Lock-Fall in Door.Interact ergaenzt SchlossBedienung.cs.
+//  Door.Interact(..., EInteractionType.Lock) ALONE RUNS INTO NOTHING.
+//  The base class handles Lock, but Door overrides
+//  Interact and its switch only knows Open, Close, Unlock and
+//  Breach. That is why up to 1.1.0 it was door.Lock() directly - silent, no hand.
+//  SINCE 1.1.1 locking and unlocking go through the game's interaction
+//  path (Player.StartInteraction), with key animation and
+//  the same lock sound as unlocking; the missing
+//  Lock case in Door.Interact is added by SchlossBedienung.cs.
 //
-//  BOTS BEKOMMEN ES MIT: Lock() schreibt ueber den DoorState-
-//  Setter, und der feuert OnDoorStateChanged sowie
-//  DoorStateChanged(). Daran haengt die KI-Navigation.
+//  BOTS NOTICE IT: Lock() writes via the DoorState
+//  setter, and that fires OnDoorStateChanged as well as
+//  DoorStateChanged(). The AI navigation hangs on that.
 //
-//  KARTENTUEREN (KeycardDoor) sind absichtlich aussen vor - die
-//  haben ihre eigene Menuemethode und ein anderes Schloss.
+//  KEYCARD DOORS (KeycardDoor) are deliberately left out - they
+//  have their own menu method and a different lock.
 //
-//  SEIT 1.1.0 - TUEREN OHNE SCHLOSS (Einstellung, Standard aus):
-//  Auch Tueren ohne KeyId lassen sich abschliessen. Welche genau,
-//  entscheidet Abgeschlossen.OhneSchlossAbschliessbar. Das Spiel
-//  selbst bietet an so einer Tuer danach nur noch "Eintreten" an:
-//  InteractionContextHelper.TryAddUnlock bricht bei leerer KeyId
-//  sofort ab, ein "Unlock" erscheint nie. Darum haengen wir an
-//  Tueren, die WIR verriegelt haben, "Aufschliessen" an - das ruft
-//  die Unlock()-Methode des Spiels (Zustand zurueck auf Shut,
-//  ebenfalls ueber den DoorState-Setter).
+//  SINCE 1.1.0 - DOORS WITHOUT A LOCK (setting, default off):
+//  Doors without a KeyId can be locked too. Which ones exactly
+//  is decided by Abgeschlossen.OhneSchlossAbschliessbar. The game
+//  itself then only offers "Breach" on such a door:
+//  InteractionContextHelper.TryAddUnlock aborts immediately on an empty
+//  KeyId, an "Unlock" never appears. That is why we add
+//  "Aufschliessen" to doors that WE have bolted - it calls
+//  the game's Unlock() method (state back to Shut,
+//  also via the DoorState setter).
 //
-//  SEIT 1.1.0 - BOTS: Jede Tuer, die du abgeschlossen hast, merkt
-//  sich das Plugin bis Raidende; kein Bot bekommt sie auf (siehe
+//  SINCE 1.1.0 - BOTS: the plugin remembers every door you have locked
+//  until the end of the raid; no bot gets it open (see
 //  Abgeschlossen.cs).
 //
-//  Einstellbar unter F12 -> Tuer abschliessen.
+//  Configurable under F12 -> Tuer abschliessen.
 // ---------------------------------------------------------------
+using BepInEx.Unity.IL2CPP;
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Reflection;
 using BepInEx;
@@ -137,27 +139,27 @@ namespace KaansQoL.TuerAbschliessen
 				+ "of a bot including the caller.");
 		}
 
-		public override void Apply(Harmony h)
+		public override void Apply()
 		{
-			h.PatchAll(typeof(TuermenuePatch));
-			h.PatchAll(typeof(FreigabeBedienen));
-			h.PatchAll(typeof(FreigabeEintreten));
-			h.PatchAll(typeof(FreigabeNachFehltritt));
-			h.PatchAll(typeof(SperreZustand));
-			h.PatchAll(typeof(SperreSetDoorState));
-			h.PatchAll(typeof(SperreUnlock));
-			h.PatchAll(typeof(SperreEintreten));
-			h.PatchAll(typeof(SperreWinkel));
-			h.PatchAll(typeof(SperreWinkelSchiebetuer));
-			h.PatchAll(typeof(EintretenFreischalten));
-			h.PatchAll(typeof(EintretenGelingt));
-			h.PatchAll(typeof(BotsTretenNichtEin));
-			h.PatchAll(typeof(BedienungAusfuehren));
-			h.PatchAll(typeof(SchlossAnimation));
-			h.PatchAll(typeof(SchluesselInDerHand));
-			if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(OrbitSperre.OrbitGuid))
+			Aktivieren(new TuermenuePatch());
+			Aktivieren(new FreigabeBedienen());
+			Aktivieren(new FreigabeEintreten());
+			Aktivieren(new FreigabeNachFehltritt());
+			Aktivieren(new SperreZustand());
+			Aktivieren(new SperreSetDoorState());
+			Aktivieren(new SperreUnlock());
+			Aktivieren(new SperreEintreten());
+			Aktivieren(new SperreWinkel());
+			Aktivieren(new SperreWinkelSchiebetuer());
+			Aktivieren(new EintretenFreischalten());
+			Aktivieren(new EintretenGelingt());
+			Aktivieren(new BotsTretenNichtEin());
+			Aktivieren(new BedienungAusfuehren());
+			Aktivieren(new SchlossAnimation());
+			Aktivieren(new SchluesselInDerHand());
+			if (IL2CPPChainloader.Instance.Plugins.ContainsKey(OrbitSperre.OrbitGuid))
 			{
-				OrbitSperre.Anwenden(h);
+				OrbitSperre.Anwenden(Aktivieren);
 			}
 		}
 	}
@@ -187,17 +189,20 @@ namespace KaansQoL.TuerAbschliessen
 		internal static ConfigEntry<string> BeschriftungAuf;
 	}
 
-	// Haengt sich hinter den Aufbau des Tuermenues.
-	[HarmonyPatch]
-	internal static class TuermenuePatch
+	// Hooks in after the door menu is built.
+	internal class TuermenuePatch : ModulePatch
 	{
-		// GetAvailableActions gibt es mehrfach - fuer Kisten, Kofferraeume,
-		// Kartentueren und so weiter. Statt den Namen als Zeichenkette
-		// hinzuschreiben und auf die richtige Ueberladung zu hoffen, lassen
-		// wir den Compiler sie aussuchen: Wenn das Spiel diese Methode mit
-		// genau dieser Signatur nicht mehr hat, scheitert schon der Bau -
-		// und nicht erst das Plugin im laufenden Raid.
-		[HarmonyTargetMethod]
+		protected override MethodBase GetTargetMethod()
+		{
+			return Ziel();
+		}
+
+		// GetAvailableActions exists several times - for crates, car trunks,
+		// keycard doors and so on. Instead of writing out the name as a
+		// string and hoping for the right overload, we let
+		// the compiler pick it: if the game no longer has this method with
+		// exactly this signature, the build already fails -
+		// and not only the plugin in a running raid.
 		internal static MethodBase Ziel()
 		{
 			Func<GamePlayerOwner, Door, AvailableInteractionState> zeiger =
@@ -205,7 +210,7 @@ namespace KaansQoL.TuerAbschliessen
 			return zeiger.Method;
 		}
 
-		[HarmonyPostfix]
+		[PatchPostfix]
 		internal static void Nachher(GamePlayerOwner owner, Door door, AvailableInteractionState __result)
 		{
 			try
@@ -225,15 +230,15 @@ namespace KaansQoL.TuerAbschliessen
 
 				bool hatSchloss = !string.IsNullOrEmpty(door.KeyId);
 
-				// Nur eine zugefallene Tuer laesst sich abschliessen. Offen
-				// heisst: erst zumachen.
+				// Only a closed door can be locked. Open
+				// means: close it first.
 				if (door.DoorState == EDoorState.Shut)
 				{
 					if (hatSchloss)
 					{
-						// Steckt der passende Schluessel in der Tasche? GetKey
-						// sitzt in PlayerOwner und macht genau die Pruefung, die
-						// das Spiel auch fuers Aufsperren benutzt.
+						// Is the matching key in your pocket? GetKey
+						// sits in PlayerOwner and does exactly the check that
+						// the game also uses for unlocking.
 						if (Modul.SchluesselNoetig.Value && owner.GetKey(door) == null)
 						{
 							return;
@@ -241,8 +246,8 @@ namespace KaansQoL.TuerAbschliessen
 					}
 					else
 					{
-						// Ohne KeyId hat die Tuer gar kein Schloss - nur mit
-						// der Zusatz-Einstellung, und nur geeignete Tueren.
+						// Without a KeyId the door has no lock at all - only with
+						// the extra setting, and only suitable doors.
 						if (!Modul.AuchOhneSchloss.Value)
 						{
 							return;
@@ -252,7 +257,7 @@ namespace KaansQoL.TuerAbschliessen
 							if (Modul.Protokoll.Value && door.Id != _letzteAbgelehnte)
 							{
 								_letzteAbgelehnte = door.Id;
-								Modul.Log.LogInfo("Ohne Schloss nicht abschliessbar: " + door.Id + " (" + grund + ")");
+								Modul.Log.LogInfo("Cannot be locked without a lock: " + door.Id + " (" + grund + ")");
 							}
 							return;
 						}
@@ -267,16 +272,16 @@ namespace KaansQoL.TuerAbschliessen
 					return;
 				}
 
-				// Verriegelt - und zwar von UNS? Dann muss es auch wieder
-				// aufgehen. Das Spiel bietet "Unlock" nur mit passendem
-				// Schluessel an (TryAddUnlock); ohne KeyId nie.
+				// Bolted - and by US? Then it must also open
+				// again. The game only offers "Unlock" with a matching
+				// key (TryAddUnlock); never without a KeyId.
 				if (door.DoorState == EDoorState.Locked && Abgeschlossen.IstUnsere(door))
 				{
 					if (hatSchloss)
 					{
-						// Mit Schloss gilt wie bisher der Schluessel. Nur wer
-						// "Schluessel noetig" aus hat, konnte ohne Schluessel
-						// abschliessen - dem fehlt sonst der Weg zurueck.
+						// With a lock, the key applies as before. Only someone who
+						// has "Schluessel noetig" off could lock without a key
+						// - they would otherwise have no way back.
 						if (Modul.SchluesselNoetig.Value || HatEintrag(__result, "Unlock"))
 						{
 							return;
@@ -293,7 +298,7 @@ namespace KaansQoL.TuerAbschliessen
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Menueaufbau - " + ex);
+				Modul.Log.LogError("Lock doors: building menu - " + ex);
 			}
 		}
 
@@ -301,31 +306,31 @@ namespace KaansQoL.TuerAbschliessen
 		{
 			try
 			{
-				// Wie das Spiel vor dem Aufsperren (TryAddUnlock).
+				// As the game does before unlocking (TryAddUnlock).
 				owner.Player.MovementContext.ResetCanUsePropState();
 
-				// Mit Schloss nimmt die Hand den Schluessel mit, falls er
-				// in der Tasche steckt ("Schluessel noetig" aus: evtl. nicht).
+				// With a lock, the hand takes the key along if it
+				// is in the pocket ("Schluessel noetig" off: possibly not).
 				KeyComponent schluessel = string.IsNullOrEmpty(door.KeyId) ? null : owner.GetKey(door);
 
-				// Ueber den Bedienweg des Spiels: Hand zum Schloss,
-				// Zylinder dreht und klingt, dann Lock() ueber den
-				// DoorState-Setter (KI-Navigation bekommt es mit). Gemerkt
-				// wird die Tuer erst, wenn sie wirklich zu ist
+				// Via the game's interaction path: hand to the lock,
+				// cylinder turns and sounds, then Lock() via the
+				// DoorState setter (AI navigation notices it). The door is
+				// only remembered once it is really shut
 				// (SchlossBedienung.Abschliessvorgang).
 				SchlossBedienung.Abschliessen(owner.Player, door, schluessel);
 
 				if (Modul.Protokoll.Value)
 				{
-					Modul.Log.LogInfo("Abschliessen gestartet: " + door.Id + " ("
-						+ (string.IsNullOrEmpty(door.KeyId) ? "ohne Schloss" : "Schluessel " + door.KeyId
-							+ (schluessel == null ? ", nicht dabei" : ""))
+					Modul.Log.LogInfo("Locking started: " + door.Id + " ("
+						+ (string.IsNullOrEmpty(door.KeyId) ? "no lock" : "key " + door.KeyId
+							+ (schluessel == null ? ", not carried" : ""))
 						+ ")");
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Abschliessen - " + ex);
+				Modul.Log.LogError("Lock doors: locking - " + ex);
 			}
 		}
 
@@ -335,22 +340,22 @@ namespace KaansQoL.TuerAbschliessen
 			{
 				owner.Player.MovementContext.ResetCanUsePropState();
 
-				// Ueber den Bedienweg des Spiels wie das normale Aufsperren:
-				// Schluessel-Animation, Door.Interact(Unlock) -> Unlock()
-				// -> UnlockCoroutine (Zylinder klingt, Zustand Shut ueber
-				// den DoorState-Setter, Trigger). Die Freigabe fuer unsere
-				// Sperre gibt der Prefix auf MovementContext.StartInteraction.
+				// Via the game's interaction path like normal unlocking:
+				// key animation, Door.Interact(Unlock) -> Unlock()
+				// -> UnlockCoroutine (cylinder sounds, state Shut via
+				// the DoorState setter, triggers). The permit for our
+				// block is given by the prefix on MovementContext.StartInteraction.
 				SchlossBedienung.Aufschliessen(owner.Player, door);
 
 				if (Modul.Protokoll.Value)
 				{
-					Modul.Log.LogInfo("Aufschliessen gestartet: " + door.Id
-						+ " (Klang " + (SchlossBedienung.HatSchlossKlang(door) ? "Zylinder" : "Ersatz") + ")");
+					Modul.Log.LogInfo("Unlocking started: " + door.Id
+						+ " (sound " + (SchlossBedienung.HatSchlossKlang(door) ? "cylinder" : "substitute") + ")");
 				}
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Tuer abschliessen: Aufschliessen - " + ex);
+				Modul.Log.LogError("Lock doors: unlocking - " + ex);
 			}
 		}
 
@@ -358,8 +363,8 @@ namespace KaansQoL.TuerAbschliessen
 
 		private static bool HatEintrag(AvailableInteractionState zustand, string name)
 		{
-			// Bewusst mit Index statt foreach - die Liste wird waehrend des
-			// Menueaufbaus an anderer Stelle noch angefasst.
+			// Deliberately with an index instead of foreach - the list is still
+			// touched elsewhere while the menu is being built.
 			for (int i = 0; i < zustand.Actions.Count; i++)
 			{
 				InteractionAction eintrag = zustand.Actions[i];
@@ -373,7 +378,7 @@ namespace KaansQoL.TuerAbschliessen
 
 		private static void EintragAnhaengen(AvailableInteractionState zustand, string text, bool grau, Action aktion)
 		{
-			// Kein zweiter Eintrag, falls die Methode mehrfach durchlaeuft.
+			// No second entry if the method runs through several times.
 			if (HatEintrag(zustand, text))
 			{
 				return;
@@ -384,8 +389,8 @@ namespace KaansQoL.TuerAbschliessen
 				Disabled = grau,
 				Action = aktion
 			});
-			// Das Menue faerbt sich grau, solange ein Fehlertext gesetzt
-			// ist. Wir haben gerade einen brauchbaren Eintrag angehaengt.
+			// The menu turns grey as long as an error text is
+			// set. We have just appended a usable entry.
 			zustand.Error = null;
 		}
 	}

@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------
-//  Namen in der Spielsprache (ge, sonst was eingestellt ist; das Spiel
-//  faellt selbst auf en zurueck).
+//  Names in the game language (ge, otherwise whatever is set; the game
+//  falls back to en on its own).
 //
-//  VisitAPI-Unteraufgaben haben einen LEEREN Namen - im Kapitel-Fenster
-//  steht stattdessen der Text ihres Ziels ("Behalte das Fragment von
-//  Objekt 1156 fuer dich"). Genau den nehmen wir dann auch.
+//  VisitAPI sub-quests have an EMPTY name - the chapter window
+//  shows the text of their objective instead ("Keep the fragment of
+//  object 1156 for yourself"). We then take exactly that one too.
 // ---------------------------------------------------------------
 using System;
 using EFT;
+using KaansQoL.GespraechsFolgen.Kern;
 
 namespace KaansQoL.GespraechsFolgen
 {
@@ -56,6 +57,11 @@ namespace KaansQoL.GespraechsFolgen
 				}
 			return id;
 		}
+
+		// Quest() and Bedingung() return the bare id when the game has no text for it.
+		public static bool Vorhanden(Folge f) => f.Art == FolgeArt.Ziel
+			? Text(f.BedingungId) != null
+			: f.QuestId != null && Quest(f.QuestId) != f.QuestId;
 
 		public static string Bedingung(string id) => Text(id) ?? id;
 	}

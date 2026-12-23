@@ -1,31 +1,31 @@
 // ---------------------------------------------------------------
-//  Gespraechsfolgen (Dialogue Consequences) - SPT 4.1.6
+//  Dialogue consequences (Dialogue Consequences) - SPT 4.1.6
 //
-//  Zeigt in VisitAPI-Gespraechen unter jeder Antwort, was sie mit den
-//  Aufgaben macht - BEVOR man sie waehlt:
-//      rot   = Aufgabe scheitert
-//      gruen = Aufgabe wird erledigt / startet / wird freigeschaltet
-//      grau  = keine Aufgabenfolgen (nur, wenn eine andere Antwort
-//              derselben Auswahl Folgen hat)
+//  Shows in VisitAPI conversations below every reply what it does to the
+//  quests - BEFORE you choose it:
+//      red   = quest fails
+//      green = quest is completed / starts / is unlocked
+//      grey  = no quest consequences (only if another reply
+//              of the same choice has consequences)
 //
-//  Anlass: In "Blue Fire" fragt Mechanic nach dem Fragment von Objekt
-//  1156. "Nein, das Fragment bleibt bei mir" setzt eine Profilvariable,
-//  und an genau der haengt die Fail-Bedingung der Aufgabe "Uebergib das
-//  Fragment an Mechanic". Davon stand nirgends etwas.
+//  Trigger: in "Blue Fire", Mechanic asks about the fragment of object
+//  1156. "No, the fragment stays with me" sets a profile variable,
+//  and exactly that one carries the Fail condition of the quest "Hand the
+//  fragment over to Mechanic". Nothing anywhere said so.
 //
-//  Wie es arbeitet:
-//    1. Harmony-Postfix auf TraderDialogWindowOptionRow.Show - so baut
-//       das Spiel jede Antwortzeile auf (Anzeige.cs).
-//    2. Das Gespraech wird ab dieser Antwort im Kopf weitergespielt,
-//       mit den echten Dialogvorlagen aus DialogStorage und einem
-//       Schatten-Variablenstand (Kern/DialogSimulator.cs).
-//    3. Die dabei gesetzten Profilvariablen und Aufgaben-Aktionen werden
-//       gegen die Bedingungen aller Aufgaben gerechnet, ein bis zwei
-//       Ebenen tief (Kern/FolgenRechner.cs).
-//  Es wird nichts veraendert und nichts an den Server geschickt ausser
-//  drei lesenden Abfragen beim Start (Daten.cs).
+//  How it works:
+//    1. Harmony postfix on TraderDialogWindowOptionRow.Show - that is how
+//       the game builds every reply row (Anzeige.cs).
+//    2. The conversation is played onwards in its head from this reply,
+//       with the real dialogue templates from DialogStorage and a
+//       shadow variable state (Kern/DialogSimulator.cs).
+//    3. The profile variables and quest actions set in the process are
+//       calculated against the conditions of all quests, one to two
+//       levels deep (Kern/FolgenRechner.cs).
+//  Nothing is changed and nothing is sent to the server apart from
+//  three read-only requests at start (Daten.cs).
 //
-//  Weiche Abhaengigkeit: ohne VisitAPI tut das Modul nichts.
+//  Soft dependency: without VisitAPI the module does nothing.
 // ---------------------------------------------------------------
 using System;
 using BepInEx.Configuration;
@@ -78,12 +78,14 @@ namespace KaansQoL.GespraechsFolgen
 			cfg.SettingChanged += (_, __) => Modul.EinstellungsStand++;
 		}
 
-		public override void Apply(Harmony h)
-		{
-			h.PatchAll(typeof(Anzeige.ZeilenPatch));
+		public override void Apply(){
+			// register injected types before they are used
+			Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SimKontext>();
+			Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<FolgenHinweis>();
+			Aktivieren(new Anzeige.ZeilenPatch());
 		}
 
-		// Daten erst holen, wenn eine Sitzung zum Server besteht (nach dem Login).
+		// Fetch data only once there is a session with the server (after login).
 		public override void Tick()
 		{
 			if (Daten.Geladen || Daten.Laedt || Time.realtimeSinceStartup < Modul.NaechsterVersuch)
@@ -102,7 +104,7 @@ namespace KaansQoL.GespraechsFolgen
 		internal static ConfigEntry<bool> NurFehlschlaege;
 		internal static ConfigEntry<bool> Freischaltungen;
 
-		// Wird bei jeder Einstellungsaenderung hochgezaehlt -> Zwischenspeicher neu
+		// Incremented on every settings change -> rebuild the cache
 		internal static int EinstellungsStand;
 
 		internal static float NaechsterVersuch;

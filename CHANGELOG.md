@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 — 2026-12-23
+
+- Ported to **SPT 5.0.0** (EFT 1.3.5.1, BepInEx 6). This version does **not** run on SPT 4.1; the 4.1 releases stay available on GitHub.
+- On SPT 5.0 this mod replaces the stand-alone mods it contains; they get no separate 5.0 version.
+- **Dialogue Consequences:** the game has internal helper quests without a name. They were shown as a bare id (`69c07eda4e4a455718064e9b`) and are now left out. Known limit: VisitAPI 1.4 no longer offers the quest flags and variable groups this module asks for, so its preview can be incomplete for VisitAPI packs.
+- Removed **10 Icebreaker Heli Without Flare** and **11 Belt Slot Fix** (4.1-only). The other modules keep their F12 section numbers.
+- All in-game messages are in English now.
+- All 14 modules load on SPT 5.0. Not every one of them has been tried in a raid yet, in particular sorting during a raid, Magazine Swap and Auto Run with the inventory open - please report problems.
+
 ## 1.2.0 - 2026-11-09
 
 **New module**

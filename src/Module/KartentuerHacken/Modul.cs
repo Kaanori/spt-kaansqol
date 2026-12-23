@@ -1,27 +1,28 @@
 // ---------------------------------------------------------------
-//  Kartentuer hacken
+//  Hack keycard door
 //
-//  Haengt den Eintrag "Hacken" ins Menue jeder verschlossenen
-//  Kartentuer (Labs, Reserve, Interchange-Kiba usw.). Nach einer
-//  kurzen Hackzeit geht die Tuer auf - ohne Zugangskarte.
+//  Adds the entry "Hacken" to the menu of every locked
+//  keycard door (Labs, Reserve, Interchange KIBA etc.). After a
+//  short hacking time the door opens - without a keycard.
 //
-//  WO DER HEBEL SITZT: Das Menue fuer Kartentueren baut
+//  WHERE THE LEVER IS: the menu for keycard doors is built by
 //  EFT.InteractionContextHelper.GetAvailableActions(
 //      GamePlayerOwner, KeycardDoor, bool isProxy).
-//  isProxy = true heisst: du schaust auf den Kartenleser. Dann
-//  listet das Spiel deine Karten auf ("Karte versuchen ...") oder
-//  meldet "Keine Karten". Schaust du auf die Tuer selbst, steht
-//  nur "Verschlossen" da. In beiden Faellen haengen wir "Hacken"
-//  an und loeschen den Fehlertext.
+//  isProxy = true means: you are looking at the card reader. Then
+//  the game lists your cards ("Try card ...") or
+//  reports "No cards". If you look at the door itself, it only
+//  says "Locked". In both cases we add "Hacken"
+//  and clear the error text.
 //
-//  WIE GEOEFFNET WIRD: door.Unlock() - dieselbe Methode, die auch
-//  eine passende Karte am Ende ausloest. KeycardDoor ueberschreibt
-//  UnlockCoroutine: Leser-Griff, Zustand Shut, gruener Piepton,
-//  und bei Tueren mit _openOnUnlock schwingt sie gleich auf.
-//  Bots bekommen es ueber den DoorState-Setter mit.
+//  HOW IT IS OPENED: door.Unlock() - the same method that a
+//  matching card triggers in the end. KeycardDoor overrides
+//  UnlockCoroutine: reader grip, state Shut, green beep,
+//  and for doors with _openOnUnlock it swings open right away.
+//  Bots learn of it through the DoorState setter.
 //
-//  Einstellbar unter F12 -> Kartentuer hacken.
+//  Configurable under F12 -> Kartentuer hacken.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -82,9 +83,8 @@ namespace KaansQoL.KartentuerHacken
 			Modul.Protokoll = Cfg.Bind(cfg, s, "Write log", false, "Writes every hack attempt to the BepInEx console.");
 		}
 
-		public override void Apply(Harmony h)
-		{
-			h.PatchAll(typeof(KartentuerMenuePatch));
+		public override void Apply(){
+			Aktivieren(new KartentuerMenuePatch());
 		}
 	}
 
@@ -106,17 +106,20 @@ namespace KaansQoL.KartentuerHacken
 
 		internal static ConfigEntry<bool> Protokoll;
 
-		// Tueren, an denen gerade gehackt wird - kein zweiter Versuch
-		// parallel, falls man den Eintrag mehrfach anklickt.
+		// Doors currently being hacked - no second attempt
+		// in parallel if the entry is clicked several times.
 		internal static readonly HashSet<KeycardDoor> Laufend = new HashSet<KeycardDoor>();
 	}
 
-	[HarmonyPatch]
-	internal static class KartentuerMenuePatch
+	internal class KartentuerMenuePatch : ModulePatch
 	{
-		// Ueberladung vom Compiler aussuchen lassen - aendert ein
-		// SPT-Update die Signatur, scheitert schon der Bau.
-		[HarmonyTargetMethod]
+		protected override MethodBase GetTargetMethod()
+		{
+			return Ziel();
+		}
+
+		// Let the compiler pick the overload - if an SPT update changes
+		// the signature, the build already fails.
 		internal static MethodBase Ziel()
 		{
 			Func<GamePlayerOwner, KeycardDoor, bool, AvailableInteractionState> zeiger =
@@ -124,7 +127,7 @@ namespace KaansQoL.KartentuerHacken
 			return zeiger.Method;
 		}
 
-		[HarmonyPostfix]
+		[PatchPostfix]
 		internal static void Nachher(GamePlayerOwner owner, KeycardDoor door, bool isProxy, AvailableInteractionState __result)
 		{
 			try
@@ -142,22 +145,22 @@ namespace KaansQoL.KartentuerHacken
 					return;
 				}
 
-				// Passende Karte automatisch: Das Spiel listet am Kartenleser
-				// (isProxy) jede besessene Karte als "Karte X versuchen" - auch
-				// die falschen. Normale Tueren waehlen den passenden Schluessel
-				// dagegen selbst (InteractionContextHelper.TryAddUnlock ueber
-				// owner.GetKey). Genau diese Spielfunktion nutzen wir hier; im
-				// gesperrten Zustand stehen bis hierher nur die Karteneintraege
-				// des Spiels in der Liste.
+				// Matching card automatically: at the card reader (isProxy) the game
+				// lists every card you own as "Try card X" - including
+				// the wrong ones. Normal doors, by contrast, pick the matching key
+				// themselves (InteractionContextHelper.TryAddUnlock via
+				// owner.GetKey). We use exactly this game function here; in the
+				// locked state, up to this point only the game's card entries
+				// are in the list.
 				if (isProxy && Modul.KarteAutomatisch.Value)
 				{
-					var passend = new List<InteractionAction>();
+					var passend = new Il2CppSystem.Collections.Generic.List<InteractionAction>();
 					var ergebnis = InteractionContextHelper.TryAddUnlock(owner, door, passend);
 					__result.Actions.Clear();
-					__result.Actions.AddRange(passend);
+					__result.Actions.AddRange(passend.Cast<Il2CppSystem.Collections.Generic.IEnumerable<InteractionAction>>());
 					if (ergebnis.Failed && Modul.Protokoll.Value)
 					{
-						Modul.Log.LogInfo("Kartentuer: keine passende Karte fuer " + door.Id
+						Modul.Log.LogInfo("Keycard door: no matching card for " + door.Id
 							+ (string.IsNullOrEmpty(ergebnis.Error) ? "" : " (" + ergebnis.Error + ")"));
 					}
 				}
@@ -179,19 +182,16 @@ namespace KaansQoL.KartentuerHacken
 				{
 					Name = text,
 					Disabled = !door.Operatable || Modul.Laufend.Contains(door),
-					Action = delegate
-					{
-						Starten(besitzer, tuer);
-					}
+					Action = new Action(() => Starten(besitzer, tuer))
 				});
 
-				// Solange ein Fehlertext ("Keine Karten", "Verschlossen")
-				// gesetzt ist, zeigt das Spiel das Menue grau an.
+				// As long as an error text ("No cards", "Locked")
+				// is set, the game shows the menu greyed out.
 				__result.Error = null;
 			}
 			catch (Exception ex)
 			{
-				Modul.Log.LogError("Kartentuer hacken: Menueaufbau - " + ex);
+				Modul.Log.LogError("Hack keycard door: building menu - " + ex);
 			}
 		}
 
@@ -199,7 +199,7 @@ namespace KaansQoL.KartentuerHacken
 		{
 			try
 			{
-				// Sonst bleibt die Spielfigur im Bedien-Zustand haengen.
+				// Otherwise the character stays stuck in the interaction state.
 				owner.Player.MovementContext.ResetCanUsePropState();
 
 				if (Modul.Laufend.Contains(door) || door.DoorState != EDoorState.Locked)
@@ -207,12 +207,12 @@ namespace KaansQoL.KartentuerHacken
 					return;
 				}
 				Modul.Laufend.Add(door);
-				KaansQoL.Plugin.Instance.StartCoroutine(Hacken(owner.Player, door));
+				KaansQoL.Plugin.Instance.Treiber.StartCoroutine(Hacken(owner.Player, door));
 			}
 			catch (Exception ex)
 			{
 				Modul.Laufend.Remove(door);
-				Modul.Log.LogError("Kartentuer hacken: Start - " + ex);
+				Modul.Log.LogError("Hack keycard door: start - " + ex);
 			}
 		}
 
@@ -221,7 +221,7 @@ namespace KaansQoL.KartentuerHacken
 			float dauer = Modul.Hackdauer.Value;
 			if (dauer > 0f)
 			{
-				Meldung("Kartenleser wird gehackt ... (" + dauer.ToString("0.#") + " s)");
+				Meldung("Hacking card reader ... (" + dauer.ToString("0.#") + " s)");
 			}
 
 			Vector3 start = player.Position;
@@ -231,7 +231,7 @@ namespace KaansQoL.KartentuerHacken
 				if (!NochDa(player, door, start))
 				{
 					Modul.Laufend.Remove(door);
-					Meldung("Hacken abgebrochen - zu weit weg.");
+					Meldung("Hacking aborted - too far away.");
 					yield break;
 				}
 				yield return null;
@@ -248,18 +248,18 @@ namespace KaansQoL.KartentuerHacken
 				if (erfolg)
 				{
 					door.Unlock();
-					Meldung("Zugang gewaehrt.");
+					Meldung("Access granted.");
 				}
 				else
 				{
 					door.StartCoroutine(door.PlayResultSound(success: false));
-					Meldung("Hacken fehlgeschlagen - nochmal versuchen.");
+					Meldung("Hack failed - try again.");
 				}
 
 				if (Modul.Protokoll.Value)
 				{
-					Modul.Log.LogInfo("Hackversuch an " + door.Id + " (Karte " + door.KeyId + "): "
-						+ (erfolg ? "offen" : "fehlgeschlagen"));
+					Modul.Log.LogInfo("Hack attempt on " + door.Id + " (card " + door.KeyId + "): "
+						+ (erfolg ? "opened" : "failed"));
 				}
 			}
 			finally
@@ -289,7 +289,7 @@ namespace KaansQoL.KartentuerHacken
 			}
 			catch (Exception)
 			{
-				// Ohne Meldung geht es auch.
+				// It works without a message too.
 			}
 		}
 	}

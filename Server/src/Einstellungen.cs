@@ -1,21 +1,21 @@
 // ---------------------------------------------------------------
-//  Einstellungen des Server-Teils (config.json neben der DLL) und
-//  einmalige Uebernahme aus den alten Server-Mods.
+//  Settings of the server part (config.json next to the DLL) and
+//  one-time takeover from the old server mods.
 //
-//  Die alten Mods hatten je eine kleine JSON-Datei:
+//  The old mods each had a small JSON file:
 //    user/mods/BalsamDauer/balsam.json       { minuten, effekte[] }
 //    user/mods/AlleAusgaenge/ausgaenge.json  { chance, einstiegspunkte, zeitfenster }
 //    user/mods/KeinAufgabenFehlschlag/config.json  { "Keine Fehlschlaege", "Keine Zeitlimits", ... }
-//  Gibt es beim Start noch KEINE config.json, wird sie angelegt und
-//  mit den Werten aus diesen Dateien gefuellt (soweit sie existieren).
-//  Sind die alten Mod-Ordner schon weggeraeumt, reicht es, balsam.json bzw.
-//  ausgaenge.json vorher in den Ordner dieses Mods zu kopieren (die config.json des
-//  Aufgaben-Mods als kein-aufgaben-fehlschlag.json - sie heisst sonst wie unsere).
-//  Gibt es die config.json schon, aber noch ohne Abschnitt noQuestFailures (Fassung 1.0.x),
-//  wird nur dieser Abschnitt aus dem alten Aufgaben-Mod nachgeholt.
-//  Die alten Dateien werden nur gelesen, nie veraendert oder geloescht.
+//  If there is NO config.json yet at start, it is created and
+//  filled with the values from these files (as far as they exist).
+//  If the old mod folders have already been cleared away, it is enough to copy balsam.json or
+//  ausgaenge.json into this mod's folder beforehand (the config.json of the
+//  quest mod as kein-aufgaben-fehlschlag.json - otherwise it has the same name as ours).
+//  If config.json already exists, but still without the noQuestFailures section (version 1.0.x),
+//  only this section is brought over from the old quest mod.
+//  The old files are only read, never changed or deleted.
 //
-//  Diese Datei haengt nicht am SPT-Server - der Offline-Test benutzt sie direkt.
+//  This file does not depend on the SPT server - the offline test uses it directly.
 // ---------------------------------------------------------------
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -35,9 +35,9 @@ public sealed class AusgangsEinstellungen
 	public bool Chance { get; set; } = true;
 	public bool EntryPoints { get; set; } = true;
 	public bool TimeWindows { get; set; } = true;
-	/// <summary>Ausgangsnamen (base.json "Name"), die NICHT angefasst werden. E6 = Streets "Scav Checkpoint":
-	/// BSG hat ihn auf 0 % gestellt, er liegt 4 m neben dem Durchgang nach Labs und zieht einen sonst raus,
-	/// bevor man die Durchgangstuer erreicht (Kaan, 08.11.2026).</summary>
+	/// <summary>Exit names (base.json "Name") that are NOT touched. E6 = Streets "Scav Checkpoint":
+	/// BSG has set it to 0 %, it is 4 m next to the passage to Labs and pulls you out
+	/// before you reach the passage door (Kaan, 08.11.2026).</summary>
 	public List<string> Exceptions { get; set; } = new() { "E6" };
 }
 
@@ -74,8 +74,8 @@ public static class Einstellungen
 	};
 
 	/// <summary>
-	/// Liest config.json aus dem Modordner. Gibt es sie nicht, wird sie angelegt - mit den Werten
-	/// der alten Mods, falls deren Dateien neben dem Modordner liegen (user/mods/BalsamDauer usw.).
+	/// Reads config.json from the mod folder. If it does not exist, it is created - with the values
+	/// of the old mods, if their files are next to the mod folder (user/mods/BalsamDauer etc.).
 	/// </summary>
 	public static QolEinstellungen Laden(string modOrdner, Action<string> info, Action<string> warnung)
 	{
@@ -86,7 +86,7 @@ public static class Einstellungen
 			{
 				string text = File.ReadAllText(datei);
 				QolEinstellungen vorh = JsonSerializer.Deserialize<QolEinstellungen>(text, Optionen) ?? new QolEinstellungen();
-				// Fassung 1.0.x kannte den Abschnitt noQuestFailures noch nicht: einmalig aus dem alten Mod holen.
+				// Version 1.0.x did not know the noQuestFailures section yet: fetch it once from the old mod.
 				if (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) is JsonObject wurzel
 					&& !wurzel.ContainsKey("noQuestFailures"))
 				{
@@ -107,7 +107,7 @@ public static class Einstellungen
 		QolEinstellungen neu = new();
 		string modsOrdner = Path.GetDirectoryName(modOrdner.TrimEnd(Path.DirectorySeparatorChar, '/')) ?? ".";
 
-		// Erst der alte Mod-Ordner, dann - falls der schon weggeraeumt wurde - eine hierher kopierte Datei.
+		// First the old mod folder, then - if it has already been cleared away - a file copied here.
 		int n = 0;
 		foreach (string pfad in new[] { Path.Combine(modsOrdner, "BalsamDauer", "balsam.json"), Path.Combine(modOrdner, "balsam.json") })
 		{
@@ -131,7 +131,7 @@ public static class Einstellungen
 		return neu;
 	}
 
-	/// <summary>Erst der alte Mod-Ordner, dann - falls der schon weggeraeumt wurde - eine hierher kopierte Datei.</summary>
+	/// <summary>First the old mod folder, then - if it has already been cleared away - a file copied here.</summary>
 	private static int UebernehmeAlteAufgaben(string modsOrdner, string modOrdner, FehlschlagEinstellungen ziel, Action<string> warnung)
 	{
 		foreach (string pfad in new[] { Path.Combine(modsOrdner, "KeinAufgabenFehlschlag", "config.json"), Path.Combine(modOrdner, "kein-aufgaben-fehlschlag.json") })
@@ -187,7 +187,7 @@ public static class Einstellungen
 		}
 	}
 
-	/// <summary>balsam.json -> BalsamDuration. Liefert die Zahl der uebernommenen Einstellungen.</summary>
+	/// <summary>balsam.json -> BalsamDuration. Returns the number of settings taken over.</summary>
 	public static int UebernehmeBalsam(string pfad, BalsamEinstellungen ziel, Action<string> warnung)
 	{
 		JsonObject? o = LiesObjekt(pfad, warnung);
@@ -210,7 +210,7 @@ public static class Einstellungen
 		return n;
 	}
 
-	/// <summary>ausgaenge.json -> AllExtracts. Liefert die Zahl der uebernommenen Einstellungen.</summary>
+	/// <summary>ausgaenge.json -> AllExtracts. Returns the number of settings taken over.</summary>
 	public static int UebernehmeAusgaenge(string pfad, AusgangsEinstellungen ziel, Action<string> warnung)
 	{
 		JsonObject? o = LiesObjekt(pfad, warnung);
@@ -231,7 +231,7 @@ public static class Einstellungen
 		return n;
 	}
 
-	/// <summary>config.json des alten Aufgaben-Mods (deutsche Schluessel) -> NoQuestFailures. Zahl der uebernommenen Einstellungen.</summary>
+	/// <summary>config.json of the old quest mod (German keys) -> NoQuestFailures. Number of settings taken over.</summary>
 	public static int UebernehmeAufgaben(string pfad, FehlschlagEinstellungen ziel, Action<string> warnung)
 	{
 		JsonObject? o = LiesObjekt(pfad, warnung);

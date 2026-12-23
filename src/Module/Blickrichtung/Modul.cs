@@ -1,29 +1,31 @@
 // ---------------------------------------------------------------
-//  Blickrichtung
+//  View direction
 //
-//  Mit gehaltener Umsehen-Taste (ab Werk mittlere Maustaste) dreht
-//  sich nur der Kopf. Laesst man los, holt das Spiel den Kopf
-//  zurueck nach vorne. Dieses Plugin dreht es um: beim Loslassen
-//  dreht sich der KOERPER in die Richtung, in die man gerade
-//  schaut - die Kamera bleibt stehen.
+//  With the look-around key held (out of the box the middle mouse button)
+//  only the head turns. If you let go, the game brings the head
+//  back to the front. This plugin turns it around: on release
+//  the BODY turns into the direction you are currently
+//  looking - the camera stays put.
 //
-//  WO DER HEBEL SITZT: Die Kopfdrehung liegt in Player._horizontal
-//  (links/rechts) und Player._vertical (hoch/runter). Loslassen der
-//  Taste loest ECommand.ResetLookDirection aus, das setzt nur
-//  _resetLook = true. Im naechsten Player.Look() wird das
-//  ausgewertet und der Kopf faedelt per Lerp zurueck auf 0.
+//  WHERE THE LEVER IS: the head rotation is in Player._horizontal
+//  (left/right) and Player._vertical (up/down). Releasing the
+//  key triggers ECommand.ResetLookDirection, which only sets
+//  _resetLook = true. In the next Player.Look() that is
+//  evaluated and the head eases back to 0 via Lerp.
 //
-//  Wir haengen uns VOR Player.Look(): steht _resetLook an, geben
-//  wir den Kopfwinkel per Player.Rotate() an den Koerper weiter und
-//  setzen ihn auf 0. Dann gibt es nichts mehr zurueckzuholen.
+//  We hook in BEFORE Player.Look(): if _resetLook is pending, we pass
+//  the head angle on to the body via Player.Rotate() and
+//  set it to 0. Then there is nothing left to bring back.
 //
-//  VORZEICHEN: Look() rechnet _horizontal -= MausX, Rotate() dagegen
-//  Gierwinkel += MausX. Deshalb wandert -_horizontal in den Koerper.
-//  Hoch/runter laufen gleichsinnig, dort wird der tatsaechlich
-//  angezeigte Kopfwinkel (mit der Abschwaechung aus Look()) genommen.
+//  SIGN: Look() calculates _horizontal -= MausX, Rotate() by contrast
+//  yaw += MausX. That is why -_horizontal goes into the body.
+//  Up/down run in the same direction, there the head angle actually
+//  displayed (with the damping from Look()) is taken.
 //
-//  Einstellbar unter F12 -> 02 Turn To Look Direction.
+//  Configurable under F12 -> 02 Turn To Look Direction.
 // ---------------------------------------------------------------
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using EFT;
@@ -58,9 +60,8 @@ namespace KaansQoL.Blickrichtung
                 "Also adopt looking up/down. Off = left/right only, the pitch snaps back.");
         }
 
-        public override void Apply(Harmony h)
-        {
-            h.PatchAll(typeof(LookPatch));
+        public override void Apply(){
+            Aktivieren(new LookPatch());
         }
     }
 
@@ -70,10 +71,14 @@ namespace KaansQoL.Blickrichtung
         internal static ConfigEntry<bool> HoeheUebernehmen;
     }
 
-    [HarmonyPatch(typeof(Player), nameof(Player.Look))]
-    internal static class LookPatch
+    internal class LookPatch : ModulePatch
     {
-        [HarmonyPrefix]
+    	protected override MethodBase GetTargetMethod()
+    	{
+    		return AccessTools.Method(typeof(Player), nameof(Player.Look));
+    	}
+
+        [PatchPrefix]
         private static void Prefix(Player __instance)
         {
             if (!Modul.Aktiv.Value || !__instance._resetLook || !__instance.IsYourPlayer)
@@ -84,9 +89,9 @@ namespace KaansQoL.Blickrichtung
             if (Mathf.Abs(gier) < 0.01f && Mathf.Abs(nick) < 0.01f)
                 return;
 
-            // ignoreClamp: sonst begrenzt die Drehgeschwindigkeit pro Bild
-            // (und die Mausempfindlichkeit) den Winkel und der Koerper
-            // dreht nur ein Stueck weit mit.
+            // ignoreClamp: otherwise the rotation speed per frame
+            // (and the mouse sensitivity) limits the angle and the body
+            // only turns part of the way.
             __instance.Rotate(new Vector2(gier, nick), ignoreClamp: true);
 
             __instance._horizontal = 0f;

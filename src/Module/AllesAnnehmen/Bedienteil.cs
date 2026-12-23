@@ -1,14 +1,14 @@
 // ---------------------------------------------------------------
-//  Bedienteil: der Knopf im Nachrichtenfenster und das Tastenkuerzel.
+//  Control part: the button in the messages window and the keyboard shortcut.
 //
-//  Der Knopf ist eine KOPIE des spieleigenen Senden-Knopfes
-//  (ChatScreen._sendButton). So sieht er aus wie alles andere im
-//  Spiel - gleiche Schrift, gleiche Farben, gleicher Klickton - ohne
-//  dass wir ein eigenes Aussehen bauen muessten.
+//  The button is a COPY of the game's own send button
+//  (ChatScreen._sendButton). That way it looks like everything else in
+//  the game - same font, same colours, same click sound - without
+//  us having to build a look of our own.
 //
-//  Der Klick-Verteiler eines frisch kopierten DefaultUIButton ist
-//  leer: OnClick ist ein readonly-Feld, Unity kopiert es nicht mit.
-//  Wir bekommen also keine Senden-Funktion mit vererbt.
+//  The click dispatcher of a freshly copied DefaultUIButton is
+//  empty: OnClick is a readonly field, Unity does not copy it.
+//  So we do not inherit any send function.
 // ---------------------------------------------------------------
 using System;
 using EFT.InventoryLogic;
@@ -23,8 +23,8 @@ namespace KaansQoL.AllesAnnehmen
 	{
 		private const string KnopfName = "AlleAnnehmenKnopf";
 
-		/// <summary>Einmal pro Nachrichtenfenster: Knopf setzen und den
-		/// Tastenwaechter anhaengen.</summary>
+		/// <summary>Once per messages window: place the button and
+		/// attach the key watcher.</summary>
 		internal static void Anbauen(ChatScreen fenster)
 		{
 			if (fenster == null)
@@ -32,8 +32,8 @@ namespace KaansQoL.AllesAnnehmen
 				return;
 			}
 
-			// Der Waechter fuer das Tastenkuerzel haengt am Fenster selbst -
-			// er laeuft damit nur, solange es das Fenster gibt.
+			// The watcher for the keyboard shortcut is attached to the window itself -
+			// so it only runs while the window exists.
 			if (fenster.gameObject.GetComponent<Tastenwaechter>() == null)
 			{
 				fenster.gameObject.AddComponent<Tastenwaechter>().Fenster = fenster;
@@ -44,8 +44,8 @@ namespace KaansQoL.AllesAnnehmen
 				return;
 			}
 
-			// Show() laeuft bei jedem Oeffnen erneut - den Knopf aber nur
-			// einmal bauen.
+			// Show() runs again on every opening - but build the button only
+			// once.
 			if (fenster.transform.Find(KnopfName) != null || Suche(fenster) != null)
 			{
 				return;
@@ -55,7 +55,7 @@ namespace KaansQoL.AllesAnnehmen
 			if (vorlage == null)
 			{
 				Modul.Protokoll.LogWarning(
-					"Kein Senden-Knopf zum Nachbauen gefunden - es bleibt beim Tastenkuerzel.");
+					"No send button found to copy - keyboard shortcut only.");
 				return;
 			}
 
@@ -67,13 +67,13 @@ namespace KaansQoL.AllesAnnehmen
 			knopf.name = KnopfName;
 			knopf.transform.localScale = Vector3.one;
 			knopf.SetRawText(Modul.KnopfText.Value, 18);
-			// SetEnabledTooltip legt selbst eine HoverTooltipArea an -
-			// SetTooltips wuerde nur die Felder beschreiben.
+			// SetEnabledTooltip creates a HoverTooltipArea itself -
+			// SetTooltips would only write the fields.
 			knopf.SetEnabledTooltip(
 				"Take all attachments from all traders into the stash", true);
 
-			// Wenn die Kopfleiste ihre Kinder selbst anordnet, lassen wir sie
-			// das tun. Sonst setzen wir den Knopf von Hand neben "FREUNDE".
+			// If the header bar arranges its children itself, we let it
+			// do that. Otherwise we place the button by hand next to "FREUNDE".
 			LayoutElement platz = knopf.GetComponent<LayoutElement>();
 			bool wirdAngeordnet = eltern.GetComponent<LayoutGroup>() != null;
 
@@ -85,9 +85,9 @@ namespace KaansQoL.AllesAnnehmen
 				}
 				if (platz != null)
 				{
-					// Ohne Hoehe drueckt eine Layout-Gruppe den Knopf auf
-					// 0 Pixel zusammen - er belegt dann Platz, ist aber
-					// unsichtbar. Genau das ist beim ersten Versuch passiert.
+					// Without a height, a layout group squashes the button to
+					// 0 pixels - it then takes up space, but is
+					// invisible. Exactly that happened on the first attempt.
 					platz.ignoreLayout = false;
 					platz.minWidth = 190f;
 					platz.preferredWidth = 190f;
@@ -106,14 +106,14 @@ namespace KaansQoL.AllesAnnehmen
 				VonHandSetzen(fenster, knopf);
 			}
 
-			knopf.OnClick.AddListener(() => Ausloesen(fenster, knopf));
+			knopf.OnClick.AddListener(new Action(() => Ausloesen(fenster, knopf)));
 			knopf.gameObject.SetActive(true);
 
 			Modul.Protokoll.LogInfo(
-				"Knopf gesetzt an: " + Pfad(knopf.transform) + (wirdAngeordnet ? " (Layout)" : " (von Hand)"));
+				"Button placed on: " + Pfad(knopf.transform) + (wirdAngeordnet ? " (Layout)" : " (manual)"));
 
-			// Erst nach einem Bild steht fest, wie gross die Layout-Gruppe
-			// den Knopf gemacht hat. Ist er platt, setzen wir ihn von Hand.
+			// Only after one frame is it known how big the layout group
+			// made the button. If it is flat, we place it by hand.
 			fenster.StartCoroutine(Nachmessen(fenster, knopf));
 		}
 
@@ -122,7 +122,7 @@ namespace KaansQoL.AllesAnnehmen
 			yield return null;
 			yield return null;
 
-			RectTransform rt = knopf == null ? null : knopf.transform as RectTransform;
+			RectTransform rt = knopf == null ? null : knopf.transform.TryCast<RectTransform>();
 			if (rt == null)
 			{
 				yield break;
@@ -130,7 +130,7 @@ namespace KaansQoL.AllesAnnehmen
 
 			Rect r = rt.rect;
 			Modul.Protokoll.LogInfo(
-				"Knopfgroesse: " + r.width.ToString("0") + " x " + r.height.ToString("0"));
+				"Button size: " + r.width.ToString("0") + " x " + r.height.ToString("0"));
 
 			if (r.width >= 20f && r.height >= 10f)
 			{
@@ -138,7 +138,7 @@ namespace KaansQoL.AllesAnnehmen
 			}
 
 			Modul.Protokoll.LogWarning(
-				"Knopf wurde von der Layout-Gruppe plattgedrueckt - setze ihn von Hand.");
+				"The layout group squashed the button - placing it manually.");
 			LayoutElement platz = knopf.GetComponent<LayoutElement>();
 			if (platz != null)
 			{
@@ -147,18 +147,18 @@ namespace KaansQoL.AllesAnnehmen
 			VonHandSetzen(fenster, knopf);
 		}
 
-		/// <summary>Ohne Layout-Gruppe: den Knopf an die Stelle links neben
-		/// den Freunde-Knopf rechnen.</summary>
+		/// <summary>Without a layout group: calculate the button's position
+		/// to the left of the friends button.</summary>
 		private static void VonHandSetzen(ChatScreen fenster, DefaultUIButton knopf)
 		{
-			RectTransform ziel = knopf.transform as RectTransform;
+			RectTransform ziel = knopf.transform.TryCast<RectTransform>();
 			if (ziel == null)
 			{
 				return;
 			}
 
 			RectTransform vorbild = fenster._friendsButton != null
-				? fenster._friendsButton.transform as RectTransform
+				? fenster._friendsButton.transform.TryCast<RectTransform>()
 				: null;
 
 			if (vorbild != null)
@@ -172,7 +172,7 @@ namespace KaansQoL.AllesAnnehmen
 			}
 			else
 			{
-				// Letzte Rueckfallebene: oben links ins Fenster.
+				// Last fallback: top left in the window.
 				ziel.anchorMin = new Vector2(0f, 1f);
 				ziel.anchorMax = new Vector2(0f, 1f);
 				ziel.pivot = new Vector2(0f, 1f);
@@ -204,7 +204,7 @@ namespace KaansQoL.AllesAnnehmen
 			return p;
 		}
 
-		/// <summary>Gemeinsamer Einstieg fuer Knopf und Taste.</summary>
+		/// <summary>Shared entry point for button and key.</summary>
 		internal static void Ausloesen(ChatScreen fenster, DefaultUIButton knopf)
 		{
 			if (fenster == null)
@@ -216,17 +216,19 @@ namespace KaansQoL.AllesAnnehmen
 			if (fenster._social == null || verwalter == null)
 			{
 				Modul.Protokoll.LogWarning(
-					"Nachrichtenfenster ist noch nicht fertig geladen.");
+					"The message window has not finished loading yet.");
 				return;
 			}
 
 			Einsammler.Starten(fenster, fenster._social, verwalter, knopf);
 		}
 
-		/// <summary>Horcht auf das Tastenkuerzel, solange das
-		/// Nachrichtenfenster existiert.</summary>
+		/// <summary>Listens for the keyboard shortcut while the
+		/// messages window exists.</summary>
 		internal class Tastenwaechter : MonoBehaviour
 		{
+			public Tastenwaechter(IntPtr pointer) : base(pointer) { }
+
 			internal ChatScreen Fenster;
 
 			private void Update()
@@ -245,7 +247,7 @@ namespace KaansQoL.AllesAnnehmen
 				}
 				catch (Exception e)
 				{
-					Modul.Protokoll.LogError("Tastenkuerzel: " + e);
+					Modul.Protokoll.LogError("Hotkey: " + e);
 				}
 			}
 		}

@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------
-//  Macht aus den Folgen den kurzen, farbigen Text unter der Antwort.
-//  Farben: gruen = Abschluss/Start, rot = Fehlschlag, grau = nichts.
-//  Rich-Text-Tags sind die von TextMeshPro (<color>, <size>).
+//  Turns the consequences into the short, coloured text below the reply.
+//  Colours: green = completion/start, red = failure, grey = nothing.
+//  Rich text tags are those of TextMeshPro (<color>, <size>).
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
@@ -39,7 +39,8 @@ namespace KaansQoL.GespraechsFolgen.Kern
 		public const string Hellgruen = "#B4DCA8";
 		public const string Grau = "#9A9A9A";
 
-		public static Vorschau Filtern(List<Folge> folgen, bool zufall, Anzeigeoptionen opt, Func<string, bool> versteckt)
+		public static Vorschau Filtern(List<Folge> folgen, bool zufall, Anzeigeoptionen opt, Func<string, bool> versteckt,
+			Func<Folge, bool> hatNamen = null)
 		{
 			var v = new Vorschau { Zufall = zufall };
 			foreach (var f in folgen)
@@ -52,13 +53,17 @@ namespace KaansQoL.GespraechsFolgen.Kern
 					continue;
 				if (f.Art == FolgeArt.Ziel && opt.Detail != Detailstufe.ChainAndObjectives)
 					continue;
-				// Interne Hilfsaufgaben nur in der hoechsten Stufe
+				// Internal helper quests only at the highest level
 				if (opt.Detail != Detailstufe.ChainAndObjectives && versteckt != null && versteckt(f.QuestId))
+					continue;
+				// The game has internal helper quests without any name (288 of 866 in EFT 1.3.5).
+				// They mean nothing to the player - never show their bare id.
+				if (hatNamen != null && !hatNamen(f))
 					continue;
 				v.Sichtbar.Add(f);
 			}
-			// Wichtigstes zuerst: Fehlschlaege, dann Abschluesse, Starts, Ziele;
-			// innerhalb davon direkte Folgen vor Folge-Folgen.
+			// Most important first: failures, then completions, starts, objectives;
+			// within those, direct consequences before follow-on consequences.
 			v.Sichtbar = v.Sichtbar
 				.OrderBy(f => f.Tiefe)
 				.ThenBy(f => Rang(f.Art))
@@ -79,7 +84,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 			}
 		}
 
-		// Zeilen als TMP-Rich-Text (ohne umschliessendes <size>).
+		// Lines as TMP rich text (without surrounding <size>).
 		public static List<string> Zeilen(Vorschau v, Anzeigeoptionen opt, Func<string, string> questName,
 			Func<string, string> bedingungsText, bool grauWennLeer)
 		{
@@ -124,7 +129,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 
 		private static string Text(Folge f, bool de)
 		{
-			// "» " (U+00BB) markiert Folge-Folgen - steckt sicher in jeder Schrift.
+			// "» " (U+00BB) marks follow-on consequences - surely present in every font.
 			var folge = f.Tiefe > 1;
 			switch (f.Art)
 			{
@@ -145,8 +150,8 @@ namespace KaansQoL.GespraechsFolgen.Kern
 
 		public static string Farbe(string farbe, string text) => "<color=" + farbe + ">" + text + "</color>";
 
-		// Namen aus den Sprachdateien koennen Platzhalter, Zeilenumbrueche
-		// oder eigene Tags enthalten - fuer eine Kurzzeile alles raus.
+		// Names from the language files can contain placeholders, line breaks
+		// or their own tags - strip it all for a short line.
 		public static string Sauber(string s)
 		{
 			if (string.IsNullOrEmpty(s))

@@ -1,49 +1,49 @@
 // ---------------------------------------------------------------
-//  Kein Aufgaben-Fehlschlag  (frueher eigener Server-Mod KeinAufgabenFehlschlag 1.0.0)
+//  No quest failure  (formerly its own server mod KeinAufgabenFehlschlag 1.0.0)
 //
-//  Logik 1:1 uebernommen. Geaendert nur: die Einstellungen kommen aus dem
-//  Abschnitt noQuestFailures der config.json von Kaan's QoL (Einstellungen.cs),
-//  und der Umbau laeuft nicht, wenn der alte Einzel-Mod noch installiert ist.
+//  Logic taken over 1:1. The only change: the settings come from the
+//  noQuestFailures section of Kaan's QoL config.json (Einstellungen.cs),
+//  and the rework does not run if the old standalone mod is still installed.
 //
-//  WARUM: Am 03.11.2026 ist die Skier-Aufgabe "Unsinn" (Bullshit)
-//  fuenfmal hintereinander fehlgeschlagen - einmal, als alle vier
-//  Ziele schon erledigt waren: ein Scav auf Customs angegriffen,
-//  Kaan wehrt sich, Aufgabe weg, alles von vorn.
+//  WHY: on 03.11.2026 the Skier quest "Unsinn" (Bullshit)
+//  failed five times in a row - once when all four
+//  objectives were already done: a Scav on Customs attacked,
+//  Kaan fights back, quest gone, everything from the start.
 //
-//  WIE AUFGABEN IN SPT 4.1.6 FEHLSCHLAGEN (aus Client- und Server-
-//  Dekompilat belegt):
-//   - Jede Aufgabe hat eine Liste conditions.Fail. Das SPIEL prueft
-//     sie (Quest.CheckForStatusChange, "TestAny"): ist EINE davon
-//     erfuellt, steht die Aufgabe auf Fail bzw. FailRestartable
-//     (Restartable=true). Nach dem Raid uebernimmt der Server den
-//     Stand des Spiels (LocationLifecycleService.ProcessPostRaidQuests).
-//   - Ausserhalb des Raids schickt das Spiel "QuestFail" an den Server
-//     (QuestHelper.FailQuest), z. B. bei Haendler-Ruf (TraderStanding).
-//   - Gibt man eine Aufgabe ab, scheitern alle Aufgaben, deren Fail-
-//     Liste diese Aufgabe mit Status "Erfolg" nennt
+//  HOW QUESTS FAIL IN SPT 4.1.6 (proven from client and server
+//  decompile):
+//   - Every quest has a list conditions.Fail. The GAME checks
+//     it (Quest.CheckForStatusChange, "TestAny"): if ONE of them is
+//     fulfilled, the quest goes to Fail or FailRestartable
+//     (Restartable=true). After the raid the server takes over the
+//     game's state (LocationLifecycleService.ProcessPostRaidQuests).
+//   - Outside the raid the game sends "QuestFail" to the server
+//     (QuestHelper.FailQuest), e.g. for trader reputation (TraderStanding).
+//   - If you hand in a quest, all quests fail whose Fail
+//     list names this quest with status "Success"
 //     (QuestHelper.GetQuestsFromProfileFailedByCompletingQuest) -
-//     das sind Story-Verzweigungen ("entweder A oder B").
-//   - Zeitlimits: Bedingung "QuestTime" in der Fail-Liste (Zeit seit
-//     Annahme). Taegliche/Woechentliche laufen mit dem Wechsel ab
-//     (endTime); der Server loescht dann angenommene, nicht fertige
-//     Aufgaben samt Fortschritt (RepeatableQuestController.
+//     these are story branches ("either A or B").
+//   - Time limits: condition "QuestTime" in the Fail list (time since
+//     acceptance). Dailies/weeklies expire with the rotation
+//     (endTime); the server then deletes accepted, unfinished
+//     quests including progress (RepeatableQuestController.
 //     ProcessExpiredQuests).
 //
-//  WAS DER MOD MACHT (beim Serverstart, nach allen anderen Mods, nur
-//  im Speicher - keine Datei wird veraendert):
-//   1. Fail-Bedingungen entfernen, die durch Spielweise ausgeloest
-//      werden (Kills, Tod/Raid verlassen, Ruf, falscher Ort, ...).
-//   2. Story-Verzweigungen behalten: Fail-Bedingungen vom Typ "Quest"
-//      (entweder/oder) und "GlobalVariableValue" (Dialog-Entscheidung)
-//      bleiben, unsichtbare Hilfsaufgaben (notDisplayedQuest, VisitAPI)
-//      werden gar nicht angefasst. Ebenso ALLE Fail-Bedingungen einer
-//      Aufgabe, deren Fehlschlag eine andere Aufgabe freischaltet
-//      (z. B. "Hot Wheels" -> "Let's Try Again" -> "Inevitable
-//      Response") - sonst waere dieser Zweig nie mehr erreichbar.
-//   3. Zeitlimits ("QuestTime") entfernen.
-//   4. Taegliche/Woechentliche: angenommene, noch nicht fertige
-//      Aufgaben ueberleben den Wechsel mit ihrem Fortschritt.
-//   Optional: Ein-Raid-Pflicht aufheben, Wartezeiten aufheben.
+//  WHAT THE MOD DOES (at server start, after all other mods, only
+//  in memory - no file is changed):
+//   1. Remove Fail conditions that are triggered by play style
+//      (kills, death/leaving the raid, reputation, wrong place, ...).
+//   2. Keep story branches: Fail conditions of type "Quest"
+//      (either/or) and "GlobalVariableValue" (dialogue decision)
+//      stay, invisible helper quests (notDisplayedQuest, VisitAPI)
+//      are not touched at all. Likewise ALL Fail conditions of a
+//      quest whose failure unlocks another quest
+//      (e.g. "Hot Wheels" -> "Let's Try Again" -> "Inevitable
+//      Response") - otherwise this branch would never be reachable again.
+//   3. Remove time limits ("QuestTime").
+//   4. Dailies/weeklies: accepted, not yet finished
+//      quests survive the rotation with their progress.
+//   Optional: lift the one-raid requirement, lift waiting times.
 // ---------------------------------------------------------------
 using System.Reflection;
 using System.Text.Json;
@@ -60,12 +60,12 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Reflection.Patching;
-// Path gibt es auch in den EFT-Modellen - Alias setzen.
+// Path also exists in the EFT models - set an alias.
 using Path = System.IO.Path;
 
 namespace KaansQoL.Server;
 
-/// <summary>Laufzeitwerte des Umbaus (aus dem Abschnitt noQuestFailures der config.json).</summary>
+/// <summary>Runtime values of the rework (from the noQuestFailures section of config.json).</summary>
 public sealed class AufgabenEinstellungen
 {
     public bool KeineFehlschlaege = true;
@@ -96,12 +96,12 @@ public sealed class AufgabenEinstellungen
     }
 }
 
-// Moeglichst spaet, damit alle Mods ihre Aufgaben schon angelegt haben
-// (VisitAPI, QuestBackport, WTT, Painter, Icebreaker ... laufen bis ~1000021).
+// As late as possible, so that all mods have already created their quests
+// (VisitAPI, QuestBackport, WTT, Painter, Icebreaker ... run up to ~1000021).
 [Injectable(TypePriority = int.MaxValue - 900)]
 public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorlagen) : IOnLoad
 {
-    private const string P = "[Kein Aufgaben-Fehlschlag] ";
+    private const string P = "[No Quest Failures] ";
 
     private sealed class Zaehler
     {
@@ -124,8 +124,8 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
     {
         string ordner = Path.GetDirectoryName(typeof(AufgabenUmbau).Assembly.Location) ?? ".";
 
-        // Ist der alte Einzel-Mod noch da, macht er genau diese Arbeit schon - nicht doppelt ausfuehren
-        // (der Fail-Umbau waere harmlos, der Patch fuer Taegliche/Woechentliche wuerde aber doppelt greifen).
+        // If the old standalone mod is still there, it already does exactly this work - do not run twice
+        // (the Fail rework would be harmless, but the patch for dailies/weeklies would apply twice).
         if (AlteMods.Da("KeinAufgabenFehlschlag", "KeinAufgabenFehlschlag.dll"))
         {
             logger.Warning(P + "The old server mod KeinAufgabenFehlschlag is still installed - this part stays OFF so nothing is done twice. "
@@ -154,7 +154,7 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
         {
             TaeglicheBehalten.Logger = logger;
             try { new TaeglicheBehalten().Enable(); }
-            catch (Exception ex) { logger.Error(P + "Patch fuer Taegliche/Woechentliche nicht aktiv: " + ex.Message); }
+            catch (Exception ex) { logger.Error(P + "Patch for daily/weekly quests not active: " + ex.Message); }
         }
 
         try
@@ -163,9 +163,20 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
         }
         catch (Exception ex)
         {
-            logger.Error(P + "Fehler beim Umbau der Aufgaben: " + ex);
+            logger.Error(P + "Error while rebuilding the quests: " + ex);
         }
         return Task.CompletedTask;
+    }
+
+    // SPT 5.0 dropped Quest.QuestName; the name now comes with the quest's own Localization.
+    // Mod quests may still keep their text in the global locale - those fall back to the id.
+    private static string QuestName(Quest q, string fallback)
+    {
+        if (q.Localization is not null && q.Localization.TryGetValue("en", out var texts) && texts is not null)
+        {
+            if (texts.TryGetValue($"{q.Id} name", out var name) && !string.IsNullOrWhiteSpace(name)) return name;
+        }
+        return fallback;
     }
 
     private static readonly HashSet<QuestStatusEnum> FailStatus =
@@ -184,10 +195,10 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
     {
         var quests = vorlagen.Quests;
         string Name(string id) =>
-            MongoId.IsValidMongoId(id) && quests.TryGetValue(new MongoId(id), out var q) ? (q.QuestName ?? id) : id;
+            MongoId.IsValidMongoId(id) && quests.TryGetValue(new MongoId(id), out var q) ? QuestName(q, id) : id;
 
-        // Aufgaben, deren FEHLSCHLAG eine andere Aufgabe freischaltet
-        // (Status-Liste enthaelt Fail, aber nicht Erfolg).
+        // Quests whose FAILURE unlocks another quest
+        // (status list contains Fail, but not Success).
         var failPfad = new Dictionary<string, List<string>>();
         foreach (var (qid, q) in quests)
             foreach (var c in q.Conditions?.AvailableForStart ?? new())
@@ -197,7 +208,7 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
                 foreach (var ziel in Ziele(c))
                 {
                     if (!failPfad.TryGetValue(ziel, out var l)) failPfad[ziel] = l = new();
-                    l.Add(q.QuestName ?? qid.ToString());
+                    l.Add(QuestName(q, qid.ToString()));
                 }
             }
 
@@ -212,7 +223,7 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
         {
             if (q.Conditions is null) continue;
             string id = qid.ToString();
-            string name = q.QuestName ?? id;
+            string name = QuestName(q, id);
 
             bool hatEtwas = (q.Conditions.Fail?.Count ?? 0) > 0
                             || (cfg.EinRaidAufheben && (q.Conditions.AvailableForFinish?.Any(c => c.OneSessionOnly == true
@@ -226,8 +237,8 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
                 continue;
             }
 
-            // Unsichtbare Hilfsaufgaben (notDisplayedQuest, z. B. VisitAPI-Storylines)
-            // sind Story-Mechanik: ihr Fehlschlag ist gewollt (Zweig/Zustand umschalten).
+            // Invisible helper quests (notDisplayedQuest, e.g. VisitAPI storylines)
+            // are story mechanics: their failure is intended (switch branch/state).
             if (cfg.StoryBehalten && Versteckt(q))
             {
                 if ((q.Conditions.Fail?.Count ?? 0) > 0)
@@ -242,17 +253,17 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
             var z = new Zaehler();
             var teile = new List<string>();
 
-            // --- Fail-Liste ---
+            // --- Fail list ---
             var fail = q.Conditions.Fail;
             if (fail is { Count: > 0 })
             {
                 if (cfg.StoryBehalten && failPfad.TryGetValue(id, out var folgen)
                     && fail.Any(c => c.ConditionType != "Quest"))
                 {
-                    // Fehlschlag ist hier ein eigener Story-Weg: nichts anfassen.
+                    // Failure is a story path of its own here: touch nothing.
                     z.FailPfadQuests++;
-                    failPfadGemeldet.Add($"{name} ({id}): Fehlschlag schaltet {string.Join(", ", folgen.Distinct())} frei - "
-                                         + $"Fail-Bedingungen ({string.Join(", ", fail.Select(c => c.ConditionType))}) bleiben.");
+                    failPfadGemeldet.Add($"{name} ({id}): failing unlocks {string.Join(", ", folgen.Distinct())} - "
+                                         + $"fail conditions ({string.Join(", ", fail.Select(c => c.ConditionType))}) stay.");
                 }
                 else
                 {
@@ -260,8 +271,8 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
                     fail.RemoveAll(c =>
                     {
                         bool zeit = c.ConditionType == "QuestTime";
-                        // "Quest" = entweder/oder; "GlobalVariableValue" = Storyline-Variable
-                        // (Dialog-Entscheidung, z. B. VisitAPI).
+                        // "Quest" = either/or; "GlobalVariableValue" = storyline variable
+                        // (dialogue decision, e.g. VisitAPI).
                         bool verzweigung = c.ConditionType is "Quest" or "GlobalVariableValue";
                         bool weg = (zeit && (cfg.KeineZeitlimits || cfg.KeineFehlschlaege))
                                    || (!zeit && cfg.KeineFehlschlaege && !(verzweigung && cfg.StoryBehalten));
@@ -274,12 +285,12 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
                         entfernt.Add(Beschreiben(c, Name));
                         return true;
                     });
-                    if (entfernt.Count > 0) teile.Add("Fail entfernt: " + string.Join("; ", entfernt));
+                    if (entfernt.Count > 0) teile.Add("Fail removed: " + string.Join("; ", entfernt));
                     if (z.VerzweigungBehalten > 0) verzweigungsQuests++;
                 }
             }
 
-            // --- Ein-Raid-Pflicht ---
+            // --- One-raid requirement ---
             if (cfg.EinRaidAufheben)
                 foreach (var c in q.Conditions.AvailableForFinish ?? new())
                 {
@@ -287,14 +298,14 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
                     foreach (var s in c.Counter?.Conditions ?? new())
                         if (s.ResetOnSessionEnd == true) { s.ResetOnSessionEnd = false; z.EinRaid++; }
                 }
-            if (z.EinRaid > 0) teile.Add($"Ein-Raid-Pflicht aufgehoben: {z.EinRaid}");
+            if (z.EinRaid > 0) teile.Add($"Single-raid requirement lifted: {z.EinRaid}");
 
-            // --- Wartezeiten ---
+            // --- Waiting times ---
             if (cfg.KeineWartezeiten)
                 foreach (var c in q.Conditions.AvailableForStart ?? new())
                     if (c.AvailableAfter > 0 || c.Dispersion > 0)
                     {
-                        teile.Add($"Wartezeit {c.AvailableAfter ?? 0}s (+{c.Dispersion ?? 0}) aufgehoben");
+                        teile.Add($"Wait time {c.AvailableAfter ?? 0}s (+{c.Dispersion ?? 0}) removed");
                         c.AvailableAfter = 0;
                         c.Dispersion = 0;
                         z.Warte++;
@@ -314,10 +325,10 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
 
             if (geaendert)
                 details.Add($"  {name} ({id}) [{herkunft.Von(id)}]: {string.Join(" | ", teile)}"
-                            + (z.VerzweigungBehalten > 0 ? $" | {z.VerzweigungBehalten} Verzweigung(en) behalten" : ""));
+                            + (z.VerzweigungBehalten > 0 ? $" | {z.VerzweigungBehalten} branch(es) kept" : ""));
         }
 
-        // Vorlagen der Taeglichen/Woechentlichen (ab Werk ohne Fail-Liste).
+        // Templates of the dailies/weeklies (no Fail list out of the box).
         int taeglichFail = 0;
         if (cfg.AuchTaeglich && cfg.KeineFehlschlaege)
         {
@@ -330,7 +341,7 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
             }
         }
 
-        // --- Protokoll ---
+        // --- Log ---
         var summe = new Zaehler();
         foreach (var (mod, z) in jeMod)
         {
@@ -339,28 +350,28 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
             summe.EinRaid += z.EinRaid; summe.Warte += z.Warte;
         }
 
-        logger.Success(P + $"{summe.Quests} Aufgabe(n) geaendert: {summe.FailEntfernt} Fail-Bedingung(en) und "
-                       + $"{summe.ZeitEntfernt} Zeitlimit(s) entfernt"
-                       + (cfg.EinRaidAufheben ? $", {summe.EinRaid} Ein-Raid-Pflicht(en) aufgehoben" : "")
-                       + (cfg.KeineWartezeiten ? $", {summe.Warte} Wartezeit(en) aufgehoben" : "")
-                       + $". Behalten: {summe.VerzweigungBehalten} Story-Verzweigung(en) in {verzweigungsQuests} Aufgabe(n), "
-                       + $"{summe.FailPfadQuests} Aufgabe(n) mit Fehlschlag-Pfad, {versteckt} unsichtbare Story-Hilfsaufgabe(n).");
+        logger.Success(P + $"{summe.Quests} quest(s) changed: {summe.FailEntfernt} fail condition(s) and "
+                       + $"{summe.ZeitEntfernt} time limit(s) removed"
+                       + (cfg.EinRaidAufheben ? $", {summe.EinRaid} single-raid requirement(s) lifted" : "")
+                       + (cfg.KeineWartezeiten ? $", {summe.Warte} wait time(s) removed" : "")
+                       + $". Kept: {summe.VerzweigungBehalten} story branch(es) in {verzweigungsQuests} quest(s), "
+                       + $"{summe.FailPfadQuests} quest(s) with a fail path, {versteckt} hidden story helper quest(s).");
         foreach (var (mod, z) in jeMod)
-            logger.Info(P + $"  {mod}: {z.Quests} Aufgabe(n), {z.FailEntfernt} Fail, {z.ZeitEntfernt} Zeit"
-                        + (cfg.EinRaidAufheben ? $", {z.EinRaid} Ein-Raid" : "")
-                        + (cfg.KeineWartezeiten ? $", {z.Warte} Wartezeit" : "")
-                        + $" | behalten: {z.VerzweigungBehalten} Verzweigung(en), {z.FailPfadQuests} Fehlschlag-Pfad, {z.Versteckt} Hilfsaufgabe(n)");
+            logger.Info(P + $"  {mod}: {z.Quests} quest(s), {z.FailEntfernt} fail, {z.ZeitEntfernt} time"
+                        + (cfg.EinRaidAufheben ? $", {z.EinRaid} single-raid" : "")
+                        + (cfg.KeineWartezeiten ? $", {z.Warte} wait time" : "")
+                        + $" | kept: {z.VerzweigungBehalten} branch(es), {z.FailPfadQuests} fail path, {z.Versteckt} helper quest(s)");
         if (taeglichFail > 0)
-            logger.Info(P + $"  Taegliche/Woechentliche Vorlagen: {taeglichFail} Fail-Bedingung(en) entfernt.");
+            logger.Info(P + $"  Daily/weekly templates: {taeglichFail} fail condition(s) removed.");
         foreach (var m in failPfadGemeldet)
-            logger.Warning(P + "Ausnahme (Story): " + m);
+            logger.Warning(P + "Exception (story): " + m);
         foreach (var a in ausnahmenGenutzt)
-            logger.Info(P + "Ausnahme (config): " + a + " - nicht angefasst.");
+            logger.Info(P + "Exception (config): " + a + " - not touched.");
         if (cfg.Ausfuehrlich)
             foreach (var d in details)
                 logger.Info(P + d);
         if (cfg.AuchTaeglich && cfg.KeineZeitlimits)
-            logger.Info(P + "Taegliche/Woechentliche: angenommene Aufgaben ueberleben den Wechsel.");
+            logger.Info(P + "Daily/weekly: accepted quests survive the rotation.");
     }
 
     private static string Beschreiben(QuestCondition c, Func<string, string> name)
@@ -377,7 +388,7 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
                     if (s.Status is { Count: > 0 }) ziel += (ziel.Length > 0 ? "," : "") + string.Join(",", s.Status);
                     return ziel.Length > 0 ? $"{s.ConditionType}:{ziel}" : s.ConditionType;
                 }) ?? Enumerable.Empty<string>();
-                return $"Zaehler[{string.Join(" + ", unter)}]";
+                return $"Counter[{string.Join(" + ", unter)}]";
             default:
                 return $"{c.ConditionType}({string.Join(",", Ziele(c))})";
         }
@@ -385,8 +396,8 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
 }
 
 /// <summary>
-/// Ordnet eine Quest-ID dem Mod zu, dessen Aufgaben-Datei sie als
-/// Schluessel oder _id enthaelt. Sonst "SPT-Basis".
+/// Maps a quest ID to the mod whose quest file contains it as
+/// a key or _id. Otherwise "SPT-Basis".
 /// </summary>
 internal sealed class Herkunft
 {
@@ -410,7 +421,7 @@ internal sealed class Herkunft
         }
         catch
         {
-            // Zuordnung ist nur fuers Protokoll
+            // The mapping is only for the log
         }
     }
 
@@ -420,15 +431,15 @@ internal sealed class Herkunft
         var schluessel = new Regex("\"" + Regex.Escape(id) + "\"\\s*:\\s*\\{|\"_id\"\\s*:\\s*\"" + Regex.Escape(id) + "\"");
         var mods = _dateien.Where(d => d.Text.Contains(id) && schluessel.IsMatch(d.Text))
                            .Select(d => d.Mod).Distinct().ToList();
-        return _cache[id] = mods.Count == 0 ? "SPT-Basis" : string.Join("+", mods);
+        return _cache[id] = mods.Count == 0 ? "SPT base" : string.Join("+", mods);
     }
 }
 
 /// <summary>
-/// Taegliche/Woechentliche: beim Wechsel loescht der Server angenommene,
-/// nicht fertige Aufgaben (RepeatableQuestController.ProcessExpiredQuests;
-/// fertige zum Abgeben behaelt er schon von sich aus). Hier werden auch die
-/// angenommenen behalten - Status und Zaehler bleiben im Profil.
+/// Dailies/weeklies: at the rotation the server deletes accepted,
+/// unfinished quests (RepeatableQuestController.ProcessExpiredQuests;
+/// it already keeps finished ones for hand-in on its own). Here the
+/// accepted ones are kept too - status and counters stay in the profile.
 /// </summary>
 public class TaeglicheBehalten : AbstractPatch
 {
@@ -451,7 +462,7 @@ public class TaeglicheBehalten : AbstractPatch
         var behalten = aktiv.Where(r => pmcData.Quests.Any(s => s.QId == r.Id && s.Status == QuestStatusEnum.Started)).ToList();
         if (behalten.Count == 0) return;
 
-        // Aus der Liste nehmen, damit der Server sie nicht als abgelaufen loescht.
+        // Remove from the list so that the server does not delete it as expired.
         aktiv.RemoveAll(r => behalten.Contains(r));
         __state = behalten;
     }
@@ -462,7 +473,7 @@ public class TaeglicheBehalten : AbstractPatch
         if (__state is null || generatedRepeatables is null) return;
         generatedRepeatables.ActiveQuests ??= new();
         generatedRepeatables.ActiveQuests.InsertRange(0, __state);
-        Logger?.Info($"[Kein Aufgaben-Fehlschlag] {generatedRepeatables.Name}: {__state.Count} angenommene Aufgabe(n) "
-                     + "ueber den Wechsel behalten (" + string.Join(", ", __state.Select(r => r.Id.ToString())) + ").");
+        Logger?.Info($"[No Quest Failures] {generatedRepeatables.Name}: {__state.Count} accepted quest(s) "
+                     + "kept across the rotation (" + string.Join(", ", __state.Select(r => r.Id.ToString())) + ").");
     }
 }

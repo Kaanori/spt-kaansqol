@@ -1,13 +1,13 @@
 // ---------------------------------------------------------------
-//  Simulierter Variablen-Stand waehrend eines Gespraechs.
+//  Simulated variable state during a conversation.
 //
-//  Bildet BaseTraderDialogController.GetVariableValue/SetVariableValue
-//  nach, ohne den echten Stand anzufassen:
-//      lesen:  Dialog-Variablen -> Sitzung -> Profil
-//      setzen: immer Dialog, ab "Sitzung" auch Sitzung, bei "Profil"
-//              zusaetzlich Profil
-//  Alles Geschriebene landet in eigenen Ueberlagerungen; die echten
-//  Werte werden nur ueber die drei Lese-Funktionen abgefragt.
+//  Mimics BaseTraderDialogController.GetVariableValue/SetVariableValue
+//  without touching the real state:
+//      read:  dialog variables -> session -> profile
+//      set: always dialog, from "Sitzung" also session, with "Profil"
+//              additionally profile
+//  Everything written ends up in own overlays; the real
+//  values are only queried through the three read functions.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
@@ -30,10 +30,10 @@ namespace KaansQoL.GespraechsFolgen.Kern
 
 		public VariablenGruppen Gruppen;
 
-		// Ist irgendwo ein Zufalls-Ausloeser ausgewertet worden?
+		// Has a random trigger been evaluated anywhere?
 		public bool Zufall { get; private set; }
 
-		// Nur die Profil-Aenderungen zaehlen fuer Aufgaben-Bedingungen.
+		// Only the profile changes count for quest conditions.
 		public IReadOnlyDictionary<string, int> ProfilAenderungen => _profil;
 
 		public DialogStand(Func<string, int?> echtDialog, Func<string, int?> echtSitzung, Func<string, int> echtProfil)
@@ -82,20 +82,20 @@ namespace KaansQoL.GespraechsFolgen.Kern
 			if (ort != Speicher.Profil)
 				return;
 			_profil[id] = wert;
-			// VisitAPI rechnet Gruppen-Variablen (Summe ihrer Mitglieder)
-			// bei jeder Profil-Aenderung nach - hier genauso.
+			// VisitAPI recalculates group variables (sum of their members)
+			// on every profile change - the same here.
 			Gruppen?.Nachrechnen(id, LiesProfil, (g, s) => _profil[g] = s);
 		}
 
-		// Wechsel in einen ANDEREN Dialog: das Spiel leert dann die
-		// Dialog-Variablen (ClearTempData) - auch die echten.
+		// Switch to a DIFFERENT dialog: the game then clears the
+		// dialog variables (ClearTempData) - the real ones too.
 		public void DialogLeeren()
 		{
 			_dialog.Clear();
 			_dialogGeleert = true;
 		}
 
-		// Zufalls-Ausloeser: ein Wert pro Variablenname, wie im Spiel.
+		// Random trigger: one value per variable name, as in the game.
 		public int Zufallswert(string name, uint max)
 		{
 			Zufall = true;
@@ -109,7 +109,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 		}
 	}
 
-	// Gruppen-Variablen aus /visitapi/variable/groups: Wert = Summe der Mitglieder.
+	// Group variables from /visitapi/variable/groups: value = sum of the members.
 	public sealed class VariablenGruppen
 	{
 		private readonly Dictionary<string, List<string>> _mitglieder = new Dictionary<string, List<string>>();
@@ -133,7 +133,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 
 		public void Nachrechnen(string geaendert, Func<string, int> lies, Action<string, int> setze, int tiefe = 0)
 		{
-			// Schutz gegen Gruppen, die sich gegenseitig enthalten
+			// Protection against groups that contain each other
 			if (tiefe > 8 || !_gruppenVon.TryGetValue(geaendert, out var gruppen))
 				return;
 			foreach (var g in gruppen)
@@ -144,7 +144,7 @@ namespace KaansQoL.GespraechsFolgen.Kern
 				if (lies(g) != summe)
 				{
 					setze(g, summe);
-					// Gruppen koennen selbst Mitglied einer Gruppe sein
+					// Groups can themselves be members of a group
 					Nachrechnen(g, lies, setze, tiefe + 1);
 				}
 			}

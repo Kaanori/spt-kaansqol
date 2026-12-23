@@ -1,19 +1,19 @@
 // ---------------------------------------------------------------
-//  Einmalige Uebernahme der Einstellungen aus den alten Einzel-Mods.
+//  One-time takeover of the settings from the old standalone mods.
 //
-//  So geht es: Vor den Binds merkt sich Vorhandene() alle Eintraege, die
-//  die cfg von Kaan's QoL schon enthaelt. Nach den Binds geht Run() fuer
-//  ein Modul die Umzugstabelle durch (alte Sektion/Schluessel -> neuer
-//  Eintrag); fuer jeden neuen Eintrag, den es NICHT schon in der eigenen
-//  cfg gab, wird der Wert aus BepInEx/config/<alte GUID>.cfg gelesen und
-//  hineingeschrieben.
+//  This is how it works: before the binds, Vorhandene() remembers all entries that
+//  Kaan's QoL cfg already contains. After the binds, Run() goes through
+//  the move table for one module (old section/key -> new
+//  entry); for every new entry that did NOT already exist in its own
+//  cfg, the value is read from BepInEx/config/<alte GUID>.cfg and
+//  written into it.
 //
-//  Die alten cfg-Dateien werden nur GELESEN (eigener kleiner Parser,
-//  kein ConfigFile - so kann nichts versehentlich zurueckgeschrieben
-//  werden) und NIE geloescht oder veraendert.
+//  The old cfg files are only READ (own small parser,
+//  no ConfigFile - so nothing can be written back by
+//  accident) and NEVER deleted or changed.
 //
-//  Diese Datei haengt nur an BepInEx - sie wird auch vom Offline-Test
-//  verwendet.
+//  This file only depends on BepInEx - it is also
+//  used by the offline test.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
@@ -25,7 +25,7 @@ namespace KaansQoL
 {
 	internal static class Migration
 	{
-		// Aufzaehlungen, die umbenannt wurden: Typname -> alter Wert -> neuer Wert.
+		// Enums that were renamed: type name -> old value -> new value.
 		private static readonly Dictionary<string, Dictionary<string, string>> Werte =
 			new Dictionary<string, Dictionary<string, string>>
 			{
@@ -36,8 +36,8 @@ namespace KaansQoL
 			};
 
 		/// <summary>
-		/// BepInEx haelt Eintraege der cfg, die (noch) zu keinem Bind gehoeren, in der
-		/// privaten Eigenschaft ConfigFile.OrphanedEntries.
+		/// BepInEx keeps cfg entries that do not (yet) belong to any bind in the
+		/// private property ConfigFile.OrphanedEntries.
 		/// </summary>
 		private static Dictionary<ConfigDefinition, string> Waisen(ConfigFile c)
 		{
@@ -46,14 +46,14 @@ namespace KaansQoL
 			return pi?.GetValue(c, null) as Dictionary<ConfigDefinition, string>;
 		}
 
-		/// <summary>VOR den Binds aufrufen: alles, was die cfg schon enthaelt.</summary>
+		/// <summary>Call BEFORE the binds: everything the cfg already contains.</summary>
 		public static HashSet<ConfigDefinition> Vorhandene(ConfigFile c)
 		{
 			Dictionary<ConfigDefinition, string> w = Waisen(c);
 			return w == null ? new HashSet<ConfigDefinition>() : new HashSet<ConfigDefinition>(w.Keys);
 		}
 
-		/// <summary>Liest eine BepInEx-cfg als Tabelle (Sektion, Schluessel) -> Rohtext des Werts.</summary>
+		/// <summary>Reads a BepInEx cfg as a table (section, key) -> raw text of the value.</summary>
 		internal static Dictionary<ConfigDefinition, string> LiesDatei(string pfad)
 		{
 			Dictionary<ConfigDefinition, string> ergebnis = new Dictionary<ConfigDefinition, string>();
@@ -93,9 +93,9 @@ namespace KaansQoL
 		}
 
 		/// <summary>
-		/// NACH den Binds aufrufen. Liefert, wie viele Einstellungen des Moduls aus der
-		/// alten cfg uebernommen wurden. Ueberschreibt nie einen Wert, den es in der
-		/// eigenen cfg schon gab.
+		/// Call AFTER the binds. Returns how many of the module's settings were taken over from the
+		/// old cfg. Never overwrites a value that already existed in its
+		/// own cfg.
 		/// </summary>
 		public static int Run(ConfigFile c, QolModule m, HashSet<ConfigDefinition> vorher,
 			string configOrdner, Action<string> warnung)
@@ -140,7 +140,7 @@ namespace KaansQoL
 				}
 				catch
 				{
-					// Wert nicht lesbar: neuer Eintrag behaelt seinen Standard.
+					// Value not readable: the new entry keeps its default.
 					warnung?.Invoke("Setting '" + z.AltKey + "' of " + m.AlterName
 						+ " could not be read (value '" + wert + "') - default kept.");
 				}
