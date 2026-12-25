@@ -1,6 +1,6 @@
 # Kaan's QoL
 
-One client plugin plus one small server mod that bundle my **former stand-alone quality-of-life mods** and add new ones such as **Magazine Swap** and **Smooth Sun**. On SPT 5.0 this is the only version of those mods - the stand-alone ones are not continued. Every module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
+One client plugin plus one small server mod that bundle my **former stand-alone quality-of-life mods** and add new ones such as **Magazine Swap**, **Barter Item Stacks**, **Fold Backpacks And Rigs** and **Smooth Sun**. On SPT 5.0 this is the only version of those mods - the stand-alone ones are not continued. Every module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
 
 ## How this mod was made (AI disclosure)
 
@@ -24,6 +24,8 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 3. Restart the SPT server and the game.
 
 ## Uninstall
+
+**First split all stacks of barter items and unfold all backpacks and rigs in the game**, otherwise items can overlap in your stash.
 
 Delete the mod's files from `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part) (settings: `BepInEx/config/` for client mods) and restart the SPT server and the game.
 
