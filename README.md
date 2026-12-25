@@ -1,11 +1,11 @@
 # Kaan's QoL
 
-**19 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
+**21 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
 
-> **New in 2.2.0**
-> - **Drag a magazine onto a loaded weapon** to swap the two
-> - **Barter items stack** up to 10
-> - **Fold empty backpacks and rigs** to save space
+> **New in 2.3.0**
+> - **Top up your magazines** with the best ammo in your rig: press `K`
+> - **Drag an item onto another one** and the two trade places
+> - **Barter items also stack** with Ctrl+click and when you pick them up
 
 ---
 
@@ -21,8 +21,10 @@ The number is the section in the F12 menu.
 | **04 Accept All** | One click takes all trader messages and items into the stash |
 | **05 Weightless Secure Container** | What's inside the secure container doesn't count as weight |
 | **13 Magazine Swap** | On reload the old magazine goes exactly where the new one came from. Drag a magazine onto a loaded weapon to swap them |
-| **17 Barter Item Stacks** 🆕 | Screws, wires, tools and other barter items stack |
-| **18 Fold Backpacks And Rigs** 🆕 | Empty backpacks and rigs without armour plates fold to half the width and height |
+| **17 Barter Item Stacks** | Screws, wires, tools and other barter items stack |
+| **18 Fold Backpacks And Rigs** | Empty backpacks and rigs without armour plates fold to half the width and height |
+| **19 Swap Items** 🆕 | Drag an item onto another one and the two trade places |
+| **20 Top Up Magazines** 🆕 | One key fills the magazines in your rig and pockets with the best ammo you carry there |
 
 ### 🚪 Movement and doors
 
@@ -73,7 +75,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.2.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.3.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -95,7 +97,7 @@ Without the mod, the ejected magazine goes into the smallest free spot of vest o
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Swap by dragging onto a loaded weapon** 🆕 | on | Drag a magazine onto a weapon that already has one in it and the two are swapped, in the stash and in raid. The old one goes where the new one was lying, or to another free place. With the weapon in your hands it starts a normal reload (only with magazines you carry yourself). |
+| **Swap by dragging onto a loaded weapon** | on | Drag a magazine onto a weapon that already has one in it and the two are swapped, in the stash and in raid. The old one goes where the new one was lying, or to another free place. With the weapon in your hands it starts a normal reload (only with magazines you carry yourself). |
 | **Empty magazines to backpack** | off | An *empty* magazine goes into the backpack first, if there is room. |
 | **Never put magazines in pockets** | off | Vest first, then backpack. Pockets only if there is no other room, so nothing lands on the ground. |
 | **Write log** | off | Logs where each ejected magazine went. |
@@ -104,7 +106,7 @@ Without the mod, the ejected magazine goes into the smallest free spot of vest o
 
 ### 17 Barter Item Stacks
 
-Merge and split barter items like ammo or money, up to 10 per stack. Trading, selling, quest hand-ins, crafts and hideout upgrades take only the pieces they need.
+Merge and split barter items like ammo or money, up to 10 per stack. Ctrl+click and picking up loose loot add to a stack you already have. Trading, selling, quest hand-ins, crafts and hideout upgrades take only the pieces they need.
 
 - **Stack size and off switch:** `barterStacks` in the server's `config.json`. Leave the client module on while you use stacks.
 - **Not stacked:** dog tags, fuel, filters and everything else with a fill level, quest items, and graphics cards (the bitcoin farm would swallow a whole stack).
@@ -123,6 +125,25 @@ Fold an **empty** backpack or rig with the **middle mouse button** or **Fold** i
 - **Needs both** the client and the server part.
 
 > **Important:** unfold everything before you remove the mod, otherwise the items go back to full size and overlap their neighbours.
+
+### 19 Swap Items
+
+Drop an item onto another one and the two trade places, if both fit (turned if needed). Works in every grid: stash, backpack, rig, pockets and loot containers.
+
+- **Only where the game would refuse the drop.** Stacking, loading ammo, attaching parts and putting things into containers work as usual.
+- **Not swapped:** containers, backpacks and rigs as the target (dropping there means "put inside"), pinned items and equipment slots.
+- **Outside of a raid** only inside your own inventory, not with mail or the scav box.
+
+### 20 Top Up Magazines
+
+Press `K` in a raid. The magazines in your rig and pockets are filled one after the other, the ones for the weapon in your hands first. The round with the highest penetration is used first. No need to open the inventory.
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Hotkey** | `K` | Starts topping up. Press it again to stop. |
+| **Ammo from backpack and secure container** | off | Also uses ammo lying directly in the backpack or secure container. |
+
+Every round takes the normal loading time. It also stops when you close the inventory or load something by hand. The game uses `K` for push-to-talk as well - change one of the two if you play with voice chat.
 
 ---
 

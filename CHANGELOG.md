@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 — 2026-12-25
+
+- **17 Barter Item Stacks: fixed Ctrl+click and picking up loose loot.** Both now add to a stack you already have. Before, that only worked by dragging. Reported by MiLoZ on the Forge.
+- **New: 19 Swap Items.** Drag an item onto another one and the two trade places, if both fit. Only where the game would otherwise refuse the drop. Requested by MiLoZ on the Forge.
+- **New: 20 Top Up Magazines.** Press `K` in a raid to fill the magazines in your rig and pockets with the best ammo you carry there. Press it again to stop. Requested by MiLoZ on the Forge.
+- Not tried in the game yet - please report problems.
+
 ## 2.2.0 — 2026-12-25
 
 - **13 Magazine Swap:** new setting **Swap by dragging onto a loaded weapon** (default: on). Drag a magazine onto a weapon that already has a magazine in it and the two are swapped - no need to pull the old one out first. The old magazine goes where the new one was lying, or to another free place if it does not fit there. With the weapon in your hands it starts a normal reload with exactly that magazine. Requested by MiLoZ on the Forge.

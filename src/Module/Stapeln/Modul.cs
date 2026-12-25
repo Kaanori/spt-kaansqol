@@ -53,6 +53,7 @@ namespace KaansQoL.Stapeln
 			Aktivieren(new BedarfPatch());
 			Aktivieren(new VerbrauchPatch());
 			Aktivieren(new HerkunftPatch());
+			Aktivieren(new SchnellPatch());
 		}
 	}
 
