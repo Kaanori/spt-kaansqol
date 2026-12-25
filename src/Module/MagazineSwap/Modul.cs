@@ -90,6 +90,11 @@ namespace KaansQoL.MagazineSwap
 				"On: the ejected magazine is never put into the pockets (neither by the swap nor by the game's own choice). "
 				+ "The game's own choice then uses the vest first, then the backpack. "
 				+ "If there is no other room at all, it still ends up in the pockets rather than on the ground.");
+			Modul.ZiehenTauscht = Cfg.Bind(cfg, s, "Swap by dragging onto a loaded weapon", true,
+				"On: drag a magazine onto a weapon that already has a magazine in it and the two are swapped - "
+				+ "the old magazine goes where the new one was lying (or to another free place if it does not fit there). "
+				+ "Works in the stash and in raid; with the weapon in your hands it starts a normal reload with that magazine. "
+				+ "Off: the game refuses the drop as usual.");
 			Modul.Protokoll = Cfg.Bind(cfg, s, "Write log", false,
 				"Writes where each ejected magazine went (swap, backpack, vanilla) to the BepInEx console.");
 		}
@@ -99,6 +104,9 @@ namespace KaansQoL.MagazineSwap
 			Aktivieren(new LadenPatch());
 			Aktivieren(new EreignissePatch());
 			Aktivieren(new ZurueckrollenPatch());
+			Aktivieren(new ZiehenPatch());
+			Aktivieren(new AblegenRasterPatch());
+			Aktivieren(new AblegenFachPatch());
 		}
 	}
 
@@ -111,6 +119,8 @@ namespace KaansQoL.MagazineSwap
 		internal static ConfigEntry<bool> LeereInRucksack;
 
 		internal static ConfigEntry<bool> NieInTaschen;
+
+		internal static ConfigEntry<bool> ZiehenTauscht;
 
 		internal static ConfigEntry<bool> Protokoll;
 
@@ -171,6 +181,20 @@ namespace KaansQoL.MagazineSwap
 		{
 			Item rucksack = ausruestung.GetSlot(EquipmentSlot.Backpack).ContainedItem;
 			foreach (Grid g in Raster(rucksack))
+			{
+				GridItemAddress a = g.FindLocationForItem(magazin);
+				if (a != null)
+				{
+					return a;
+				}
+			}
+			return null;
+		}
+
+		/// <summary>First slot in any container item (vest, pockets, ...) that takes the magazine.</summary>
+		internal static GridItemAddress InBehaelter(Item behaelter, Item magazin)
+		{
+			foreach (Grid g in Raster(behaelter))
 			{
 				GridItemAddress a = g.FindLocationForItem(magazin);
 				if (a != null)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0 — 2026-12-25
+
+- **13 Magazine Swap:** new setting **Swap by dragging onto a loaded weapon** (default: on). Drag a magazine onto a weapon that already has a magazine in it and the two are swapped - no need to pull the old one out first. The old magazine goes where the new one was lying, or to another free place if it does not fit there. With the weapon in your hands it starts a normal reload with exactly that magazine. Requested by MiLoZ on the Forge.
+  - Weapon in your hands: only magazines you carry yourself, not straight out of a crate or a body.
+- **New: 17 Barter Item Stacks.** Barter items stack up to 10 (server `config.json`, `barterStacks`). Not stacked: dog tags, fuel, filters, quest items and graphics cards. Found-in-raid items cannot be mixed with others. Hideout upgrades, crafts and the cultist circle count the pieces of a stack correctly. Requested by MiLoZ on the Forge.
+- **New: 18 Fold Backpacks And Rigs.** Empty backpacks and rigs without armour plates fold to half the width and half the height: middle mouse button or context menu. Needs the client and the server part. Requested by MiLoZ on the Forge.
+- **Before you remove the mod:** split your stacks and unfold everything.
+- Not tried in the game yet - please report problems.
+
 ## 2.1.1 — 2026-12-23
 
 - **No quest failures (server): fixed story quests that could no longer progress.** On SPT 5.0 the module also removed the fail conditions of 9 story-line steps and 5 invisible helper quests. The story uses these to reset a step, so some story missions got stuck. Story quests (`isStoryQuest`) and invisible helper quests (`notDisplayedQuest`) are now left completely untouched; normal trader quests still cannot fail. Thanks to Ndrxw for the report.

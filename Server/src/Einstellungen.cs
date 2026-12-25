@@ -54,11 +54,20 @@ public sealed class FehlschlagEinstellungen
 	public bool VerboseLog { get; set; } = true;
 }
 
+/// <summary>Barter item stacks (TauschStapel.cs). Exceptions = template ids or internal names.</summary>
+public sealed class StapelEinstellungen
+{
+	public bool Enabled { get; set; } = true;
+	public int MaxStack { get; set; } = 10;
+	public List<string> Exceptions { get; set; } = new();
+}
+
 public sealed class QolEinstellungen
 {
 	public BalsamEinstellungen BalsamDuration { get; set; } = new();
 	public AusgangsEinstellungen AllExtracts { get; set; } = new();
 	public FehlschlagEinstellungen NoQuestFailures { get; set; } = new();
+	public StapelEinstellungen BarterStacks { get; set; } = new();
 }
 
 public static class Einstellungen
@@ -87,12 +96,18 @@ public static class Einstellungen
 				string text = File.ReadAllText(datei);
 				QolEinstellungen vorh = JsonSerializer.Deserialize<QolEinstellungen>(text, Optionen) ?? new QolEinstellungen();
 				// Version 1.0.x did not know the noQuestFailures section yet: fetch it once from the old mod.
-				if (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) is JsonObject wurzel
-					&& !wurzel.ContainsKey("noQuestFailures"))
+				var wurzel = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+				bool Fehlt(string name) => wurzel != null && !wurzel.Any(k => string.Equals(k.Key, name, StringComparison.OrdinalIgnoreCase));
+				if (Fehlt("noQuestFailures"))
 				{
 					string mods0 = Path.GetDirectoryName(modOrdner.TrimEnd(Path.DirectorySeparatorChar, '/')) ?? ".";
 					int q0 = UebernehmeAlteAufgaben(mods0, modOrdner, vorh.NoQuestFailures, warnung);
 					if (q0 > 0) info("Migrated " + q0 + " settings from KeinAufgabenFehlschlag (config.json)");
+					Speichern(modOrdner, vorh, warnung);
+				}
+				else if (Fehlt("barterStacks"))
+				{
+					// New in 2.2.0: add the section once so that it can be edited.
 					Speichern(modOrdner, vorh, warnung);
 				}
 				return vorh;
@@ -156,6 +171,7 @@ public static class Einstellungen
 						+ "balsamDuration: minutes = how long Golden Star Balm effects last, effects = which damage effects get that duration. "
 						+ "allExtracts: makes every extract always reachable (chance 100 %, all entry points, time windows open; trains stay excluded; exceptions = extract names left as they are, default E6 = Streets Scav Checkpoint, which sits on the Labs transit). "
 						+ "noQuestFailures: quests no longer fail by playing (kills, death, reputation, time limits); story branches (quest-vs-quest, dialogue choices) are kept on purpose. "
+						+ "barterStacks: barter items stack up to maxStack; exceptions = item template ids that stay single. Split your stacks before you switch it off or lower maxStack. "
 						+ "Set enabled to false to switch it off. exceptions = quest ids or internal names that are not touched; liftSingleRaid / noWaitTimes are extra and off by default."
 				};
 				foreach (var kv in o.ToList())

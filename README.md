@@ -17,7 +17,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.1.1.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.2.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -41,10 +41,12 @@ Delete the mod's files from `BepInEx/plugins/` (client part) and `SPT_Runtime/us
 | Hack Keycard Doors | KartentuerHacken | Hack keycard doors instead of needing the card. |
 | Lock Doors | TuerAbschliessen | Lock doors behind you, kick in any door, bots stay out. |
 | Map Arrow Tip | PfeilSpitze | DynamicMaps arrows point with their tip at your position. |
-| **Magazine Swap** | *new* | On reload the old magazine goes exactly where the new one came from. |
+| **Magazine Swap** | *new* | On reload the old magazine goes exactly where the new one came from. Drag a magazine onto a loaded weapon to swap them. |
 | Zone Kills | ZonenKills | A kill counts for zone quests while *you* stand in the zone. |
 | Dialogue Consequences | GespraechsFolgen | Shows below a reply which quests it completes, fails or unlocks. |
 | **Smooth Sun** | *new* | Sunlight and shadows glide instead of jumping. |
+| **Barter Item Stacks** | *new* | Screws, wires, tools and other barter items stack (default up to 10). |
+| **Fold Backpacks And Rigs** | *new* | Empty backpacks and rigs without armour plates fold to half the width and height. |
 | Golden Star Balm duration (server) | BalsamDauer | The balm's pain/radiation relief lasts longer (default 15 min). |
 | All extracts (server) | AlleAusgaenge | Every extract of every map is always available. |
 | No quest failures (server) | KeinAufgabenFehlschlag | Quests no longer fail by playing (kills, death, reputation, time limits). |
@@ -63,7 +65,7 @@ Delete the mod's files from `BepInEx/plugins/` (client part) and `SPT_Runtime/us
 
 ## Modules
 
-Every module is on by default (except where noted). F12 -> sections `01` ... `16` (10 and 11 were 4.1-only modules and are gone). All settings have English labels and tooltips.
+Every module is on by default (except where noted). F12 -> sections `01` ... `18` (10 and 11 were 4.1-only modules and are gone). All settings have English labels and tooltips.
 
 | F12 section | Module (former mod) | What it does |
 |---|---|---|
@@ -81,6 +83,8 @@ Every module is on by default (except where noted). F12 -> sections `01` ... `16
 | **14 Zone Kills** | ZonenKills | A kill counts for zone quests while *you* stand in the zone, wherever the enemy is. |
 | **15 Dialogue Consequences** | GespraechsFolgen | Shows below each reply in a trader conversation which quests it completes, fails or unlocks. Known limit: quest flags and variable groups of VisitAPI packs cannot be read with VisitAPI 1.4, so the preview may be incomplete there. |
 | **16 Smooth Sun** | *new* | The sunlight and all sun shadows glide every frame between the game's sun updates instead of jumping every 1 s / 0.5 s / 0.1 s (shadow quality Low / Medium / High). Idle on Ultra. Optional own update interval, jump threshold, log line. |
+| **17 Barter Item Stacks** | *new* | See below. The stack size is set in the server part. |
+| **18 Fold Backpacks And Rigs** | *new* | See below. |
 
 ### 13 Magazine Swap (new)
 
@@ -93,11 +97,32 @@ With this module the ejected magazine goes to **exactly the place the new magazi
 | Enabled | on | |
 | Empty magazines to backpack | off | An *empty* ejected magazine goes into the backpack first (if there is room), before the swap rule. |
 | Never put magazines in pockets | off | The ejected magazine is never put into the pockets - neither by the swap nor by the game's own choice (which then uses the vest first, then the backpack). If there is absolutely no other room it still lands in the pockets rather than on the ground. |
+| Swap by dragging onto a loaded weapon | on | Drag a magazine onto a weapon that already has one in it and the two are swapped, in the stash and in raid. The old magazine goes where the new one was lying, or to another free place if it does not fit there. With the weapon in your hands it starts a normal reload with that magazine (only with magazines you carry yourself). |
 | Write log | off | Logs where each ejected magazine went. |
 
 What it does **not** touch: quick reload (double `R` - the old magazine still drops on purpose), bots and other players, reloads with ammo/internal magazines, and magazines that are pinned. Limits: the old magazine must fit the new one's cell (different sizes -> vanilla), and the module is built on the game's own swap operation, so a game update that changes `ReloadExternalMagResult` may need a rebuild.
 
 How it works (for the curious): a prefix on `Player.FirearmController.ReloadExternalMagResult.Run` replaces the move sequence by the game's own `ItemManipulator.Swap` (both items leave and enter at the same moment) and packs the result into a normal `ReloadExternalMagResult`, so animation, chamber round and ergonomics run unchanged. Two tiny prefixes make the UI events and a possible rollback run in swap order.
+
+### 17 Barter Item Stacks (new)
+
+Barter items stack up to 10 (`barterStacks.maxStack` in the server's `config.json`). Merge and split them like ammo or money. Trading, selling, quest hand-ins, crafts and hideout upgrades take only the pieces they need.
+
+* **Not stacked:** dog tags, fuel, filters and everything else with a fill level, quest items, and graphics cards (the bitcoin farm would swallow a whole stack).
+* **Found in raid stays found in raid:** such items cannot be put on a stack of other items, because the whole stack would lose the mark.
+* Loot is not multiplied: crates and airdrops still contain single pieces.
+* Leave the client module on while you use stacks. To switch stacking off, set `barterStacks.enabled` to `false`.
+* **Split your stacks before you remove the mod, switch stacking off or lower `maxStack`.**
+
+### 18 Fold Backpacks And Rigs (new)
+
+Fold an **empty** backpack or rig with the middle mouse button or **Fold** in the context menu. It then takes up half the width and half the height (rounded up). Unfold it the same way; there must be enough room for the full size.
+
+* Works on backpacks and on rigs **without** slots for armour plates. Headphones cannot be folded.
+* It has to lie in a container or the stash to be folded, and nothing can be put into it while it is folded.
+* `Enabled = off` only stops new folding; items that are already folded stay folded and can be unfolded.
+* Needs both the client and the server part.
+* **Unfold everything before you remove the mod**, otherwise the items go back to full size and overlap their neighbours.
 
 ## Server part (`KaansQoL.Server.dll`)
 
@@ -108,13 +133,15 @@ Replaces the server mods **BalsamDauer**, **AlleAusgaenge** and **KeinAufgabenFe
   "balsamDuration": { "enabled": true, "minutes": 15, "effects": ["Pain", "RadExposure"] },
   "allExtracts":    { "enabled": true, "chance": true, "entryPoints": true, "timeWindows": true, "exceptions": ["E6"] },
   "noQuestFailures": { "enabled": true, "noFailures": true, "noTimeLimits": true, "includeDailies": true,
-                       "keepStoryBranches": true, "liftSingleRaid": false, "noWaitTimes": false, "exceptions": [] }
+                       "keepStoryBranches": true, "liftSingleRaid": false, "noWaitTimes": false, "exceptions": [] },
+  "barterStacks":   { "enabled": true, "maxStack": 10, "exceptions": [] }
 }
 ```
 
 * **balsamDuration** - Golden Star Balm keeps its Pain/RadExposure effects for `minutes` (vanilla 5:50 / 6:40 min). The tiny per-second energy/hydration buffs are deliberately not stretched.
 * **allExtracts** - every extract of every map is always reachable: chance 100 %, all entry points merged, time windows opened (trains stay excluded). `exceptions` (since 1.2.0) lists extract names that are left as they are; default `E6` = Streets "Scav Checkpoint", which sits right next to the Labs transit and would pull you out before you reach the transit door.
 * **noQuestFailures** - quests no longer fail by playing (kills, death, reputation, time limits). Story branches (quest against quest, dialogue choices) are kept on purpose. `liftSingleRaid` and `noWaitTimes` are extras and off by default.
+* **barterStacks** - see module 17. `exceptions` lists item template ids that stay single. An existing `config.json` gets this section on the first start.
 
 On the first start without a `config.json` the values of the old `user/mods/BalsamDauer/balsam.json` and `user/mods/AlleAusgaenge/ausgaenge.json` are copied over (log line `Migrated N settings from ...`); the old files are never changed or deleted. If you already moved the old server mod folders away, copy `balsam.json` / `ausgaenge.json` into `user/mods/KaansQoL/` before the first start - they are picked up from there too. If an old server mod is still installed next to it, a warning is logged (both would apply the same change - harmless but redundant).
 

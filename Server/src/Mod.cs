@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Reflection.Patching;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -26,7 +27,7 @@ public record ModMetadata : IModMetadata
 	public string Name { get; init; } = "KaansQoL";
 	public string Author { get; init; } = "Kaan";
 	public List<string>? Contributors { get; init; } = new();
-	public SemanticVersioning.Version Version { get; init; } = new(2, 0, 0);
+	public SemanticVersioning.Version Version { get; init; } = new(2, 2, 0);
 	public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
 	public bool HasPrepatcher { get; init; } = false;
 	public List<string>? Incompatibilities { get; init; } = new();
@@ -87,11 +88,30 @@ public class KaansQoLServer(
 			{
 				AlleAusgaenge.Anwenden(logger, karten, einst.AllExtracts);
 			}
+			TauschStapel.Anwenden(logger, vorlagen, einst.BarterStacks);
+			FaltGroessePatch.Vorlagen = vorlagen;
 		}
 		catch (Exception ex)
 		{
 			logger.Error("[Kaan's QoL] " + ex.Message);
 		}
+
+		// Each on its own: if one no longer fits after an SPT update, the others still work.
+		int aktiv = 0;
+		foreach (AbstractPatch patch in new AbstractPatch[]
+			{ new AusbauPatch(), new VerbesserungPatch(), new BeutePatch(), new OpferPatch(), new FaltGroessePatch() })
+		{
+			try
+			{
+				patch.Enable();
+				aktiv++;
+			}
+			catch (Exception ex)
+			{
+				logger.Error($"[Kaan's QoL] {patch.GetType().Name} could not be applied: {ex.Message}");
+			}
+		}
+		logger.Info($"[Kaan's QoL] Stacks and folding: {aktiv} of 5 server patches active.");
 		return Task.CompletedTask;
 	}
 }
