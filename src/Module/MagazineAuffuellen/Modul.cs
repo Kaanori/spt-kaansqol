@@ -9,22 +9,41 @@
 //
 //  Every magazine is loaded through InventoryController.LoadMagazine,
 //  the same call as dragging ammo onto it: same time per round, same
-//  skill, same sound. No inventory window is needed.
+//  skill, same sound.
 //
-//  IT STOPS when you press the key again, or when the game itself
-//  stops loading (closing the inventory, loading by hand). Going on
-//  then would interrupt what the player is doing. If only the
-//  magazine being filled was used for a reload, the next one follows.
+//  INVENTORY CLOSED: the game keeps "_nextProcessLocked" set until the
+//  inventory screen opens, and sets it again when that screen closes.
+//  While it is set, every loading is refused ("Next process is
+//  locked."). So it is released before each magazine. It does not have
+//  to be set again: with the screen closed nothing else loads, and the
+//  screen itself sets it every time it closes.
+//
+//  HANDS: while topping up the hands take the pose of the open
+//  inventory (Player.SetInventoryOpened, what the inventory key calls
+//  too): weapon down, hands busy. The game has no animation of its own
+//  for pushing rounds into a magazine. The inventory window is not
+//  opened by this.
+//
+//  IT STOPS when you press the key again, shoot, aim, switch the
+//  weapon or load by hand. Closing the
+//  inventory makes the game stop the running magazine; topping up then
+//  goes on with it. If only the magazine being filled was used for a
+//  reload, the next one follows.
 // ---------------------------------------------------------------
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP.Configuration;
 using Comfort.Common;
 using EFT;
 using EFT.Communications;
+using EFT.InputSystem;
 using EFT.InventoryLogic;
+using EFT.UI.Screens;
+using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 using Aufgabe = Il2CppSystem.Threading.Tasks.Task<Comfort.Common.IResult>;
 
@@ -38,7 +57,8 @@ namespace KaansQoL.MagazineAuffuellen
 
 		public override string Beschreibung =>
 			"Press a key in a raid to fill the magazines in your rig and pockets with the best ammo you carry there "
-			+ "(highest penetration first). Takes the normal loading time. Press the key again to stop.";
+			+ "(highest penetration first). Tap the key once, no need to hold it. Takes the normal loading time. "
+			+ "Tap it again, shoot, aim or switch the weapon to stop.";
 
 		private ConfigEntry<KeyboardShortcut> _taste;
 
@@ -52,12 +72,21 @@ namespace KaansQoL.MagazineAuffuellen
 
 		private int _soll;
 
+		private Player _spieler;
+
+		private IntPtr _haende;
+
+		/// <summary>The pose was set by this module, so this module has to take it back.</summary>
+		private bool _pose;
+
+		private static MagazineAuffuellenModule _aktiv;
+
 		private readonly HashSet<string> _fertig = new HashSet<string>();
 
 		protected override void BindSettings(ConfigFile cfg)
 		{
 			_taste = Cfg.Bind(cfg, Section, "Hotkey", new KeyboardShortcut(KeyCode.K),
-				"Starts topping up, pressed again it stops. Only in a raid.");
+				"Tap to start topping up, tap again to stop. Only in a raid.");
 			_mehrQuellen = Cfg.Bind(cfg, Section, "Ammo from backpack and secure container", false,
 				"On: ammo lying directly in your backpack or secure container is used too. "
 				+ "Off: only ammo in the rig and pockets.");
@@ -65,6 +94,17 @@ namespace KaansQoL.MagazineAuffuellen
 
 		public override void Apply()
 		{
+			_aktiv = this;
+			Aktivieren(new BefehlPatch());
+		}
+
+		/// <summary>Shooting or aiming: let go of the magazine, the weapon is needed.</summary>
+		internal static void WaffeGebraucht()
+		{
+			if (_aktiv?._inventar != null)
+			{
+				_aktiv.Ende(true);
+			}
 		}
 
 		public override void Entfernt()
@@ -88,11 +128,12 @@ namespace KaansQoL.MagazineAuffuellen
 			}
 			if (_inventar != null)
 			{
-				if (gedrueckt)
+				if (gedrueckt || Haende(spieler) != _haende)
 				{
 					Ende(true);
 					return;
 				}
+				PoseAn(spieler);
 				if (_laeuft != null && !_laeuft.IsCompleted)
 				{
 					return;
@@ -111,7 +152,16 @@ namespace KaansQoL.MagazineAuffuellen
 			}
 			_fertig.Clear();
 			_inventar = spieler.InventoryController;
-			if (_inventar != null && !Naechstes(spieler))
+			_haende = Haende(spieler);
+			if (_inventar == null)
+			{
+				return;
+			}
+			if (Naechstes(spieler))
+			{
+				PoseAn(spieler);
+			}
+			else
 			{
 				NotificationManager.DisplayWarningNotification("Top Up Magazines: nothing to top up");
 			}
@@ -143,6 +193,11 @@ namespace KaansQoL.MagazineAuffuellen
 			{
 				return false;
 			}
+			if (Gesperrt())
+			{
+				// The inventory was closed meanwhile (only that sets the lock): carry on.
+				return true;
+			}
 			if (_laeuft.IsFaulted || _laeuft.IsCanceled || _laeuft.Result == null || !_laeuft.Result.Succeed)
 			{
 				// The game refused this magazine; the others may still work.
@@ -156,6 +211,41 @@ namespace KaansQoL.MagazineAuffuellen
 			// Interrupted. Taken for a reload -> next magazine; otherwise the player wants something else.
 			_fertig.Add(_magazin.Id);
 			return _magazin.CurrentAddress?.TryCast<GridItemAddress>() == null;
+		}
+
+		private static IntPtr Haende(Player spieler)
+		{
+			return spieler.HandsController?.Pointer ?? IntPtr.Zero;
+		}
+
+		/// <summary>Every frame: closing the inventory window meanwhile takes the pose back.</summary>
+		private void PoseAn(Player spieler)
+		{
+			if (!spieler.IsInventoryOpened)
+			{
+				_spieler = spieler;
+				_pose = true;
+				spieler.SetInventoryOpened(true);
+			}
+		}
+
+		private void PoseAus()
+		{
+			Player spieler = _spieler;
+			bool gesetzt = _pose;
+			_spieler = null;
+			_pose = false;
+			// The window may have been opened meanwhile, then the pose belongs to it.
+			if (gesetzt && spieler != null && spieler.HealthController != null && spieler.HealthController.IsAlive
+				&& spieler.IsInventoryOpened && !EftScreenManager.Instance.CheckCurrentScreen(EEftScreenType.Inventory))
+			{
+				spieler.SetInventoryOpened(false);
+			}
+		}
+
+		private bool Gesperrt()
+		{
+			return _inventar.TryCast<Player.PlayerInventoryController>()?._nextProcessLocked ?? false;
 		}
 
 		private bool Naechstes(Player spieler)
@@ -195,6 +285,13 @@ namespace KaansQoL.MagazineAuffuellen
 						continue;
 					}
 					int anzahl = Math.Min(m.MaxCount - m.Count, beste.StackObjectsCount);
+					_inventar.TryCast<Player.PlayerInventoryController>()?.SetNextProcessLocked(false);
+					if (Gesperrt())
+					{
+						// Would be refused, and Weiter() would try again every frame.
+						Ende(false);
+						return false;
+					}
 					_magazin = m;
 					_soll = m.Count + anzahl;
 					_laeuft = _inventar.LoadMagazine(beste, m, anzahl);
@@ -230,6 +327,32 @@ namespace KaansQoL.MagazineAuffuellen
 			_laeuft = null;
 			_magazin = null;
 			_fertig.Clear();
+			PoseAus();
+		}
+	}
+
+	internal class BefehlPatch : ModulePatch
+	{
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(GamePlayerOwner), nameof(GamePlayerOwner.TranslateCommand), new[] { typeof(ECommand) });
+		}
+
+		[PatchPrefix]
+		private static void Prefix(ECommand command)
+		{
+			if (command == ECommand.ToggleShooting || command == ECommand.ToggleAlternativeShooting)
+			{
+				try
+				{
+					MagazineAuffuellenModule.WaffeGebraucht();
+				}
+				catch (Exception e)
+				{
+					// Never let this get in the way of the trigger.
+					UnityEngine.Debug.LogError("[Kaan's QoL] Top Up Magazines: " + e);
+				}
+			}
 		}
 	}
 }

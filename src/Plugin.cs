@@ -56,7 +56,7 @@ namespace KaansQoL
 	public class Plugin : BasePlugin
 	{
 		internal const string Guid = "com.kaan.qol";
-		internal const string Version = "2.3.0";
+		internal const string Version = "2.3.1";
 
 		internal static new ManualLogSource Log;
 

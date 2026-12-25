@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1 — 2026-12-25
+
+- **20 Top Up Magazines: fixed that the key only worked with the inventory open.** It now also works with the inventory closed and while you move. Closing the inventory no longer stops it. Reported by MiLoZ on the Forge.
+  - Your character now lowers the weapon and has the hands busy while topping up.
+  - Tap the key once to start. Tap it again, shoot, aim or switch the weapon to stop.
+- Not tried in the game yet - please report problems.
+
 ## 2.3.0 — 2026-12-25
 
 - **17 Barter Item Stacks: fixed Ctrl+click and picking up loose loot.** Both now add to a stack you already have. Before, that only worked by dragging. Reported by MiLoZ on the Forge.
