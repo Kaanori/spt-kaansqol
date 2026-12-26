@@ -251,3 +251,5 @@ Bugs and questions: [GitHub issues](https://github.com/Kaanori/spt-kaansqol/issu
 ## License
 
 MIT — see [LICENSE](https://github.com/Kaanori/spt-kaansqol/blob/main/LICENSE).
+
+<sub>☕ If you like the mod: [ko-fi.com/lowbuget](https://ko-fi.com/lowbuget)</sub>
