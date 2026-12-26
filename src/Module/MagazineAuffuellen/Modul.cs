@@ -81,6 +81,10 @@ namespace KaansQoL.MagazineAuffuellen
 
 		private static MagazineAuffuellenModule _aktiv;
 
+		private readonly LadeAnzeige _anzeige = new LadeAnzeige();
+
+		private ConfigEntry<bool> _zeigen;
+
 		private readonly HashSet<string> _fertig = new HashSet<string>();
 
 		protected override void BindSettings(ConfigFile cfg)
@@ -90,6 +94,9 @@ namespace KaansQoL.MagazineAuffuellen
 			_mehrQuellen = Cfg.Bind(cfg, Section, "Ammo from backpack and secure container", false,
 				"On: ammo lying directly in your backpack or secure container is used too. "
 				+ "Off: only ammo in the rig and pockets.");
+			_zeigen = Cfg.Bind(cfg, Section, "Show loading display", true,
+				"Shows the magazine, a loading ring and the number of rounds on the screen while topping up. "
+				+ "With the inventory open the game shows its own ring on the magazine.");
 		}
 
 		public override void Apply()
@@ -164,6 +171,14 @@ namespace KaansQoL.MagazineAuffuellen
 			else
 			{
 				NotificationManager.DisplayWarningNotification("Top Up Magazines: nothing to top up");
+			}
+		}
+
+		public override void Gui()
+		{
+			if (_inventar != null && _zeigen.Value && !EftScreenManager.Instance.CheckCurrentScreen(EEftScreenType.Inventory))
+			{
+				_anzeige.Zeichnen();
 			}
 		}
 
@@ -294,6 +309,7 @@ namespace KaansQoL.MagazineAuffuellen
 					}
 					_magazin = m;
 					_soll = m.Count + anzahl;
+					_anzeige.Beginn(m, _soll);
 					_laeuft = _inventar.LoadMagazine(beste, m, anzahl);
 					return true;
 				}
@@ -327,6 +343,7 @@ namespace KaansQoL.MagazineAuffuellen
 			_laeuft = null;
 			_magazin = null;
 			_fertig.Clear();
+			_anzeige.Schluss();
 			PoseAus();
 		}
 	}

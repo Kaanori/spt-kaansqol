@@ -16,6 +16,12 @@
 //  there means "put inside"), ammo onto magazines or weapons,
 //  weapon parts onto weapons, pinned items, equipment slots, and
 //  outside of a raid anything that is not in your own inventory.
+//
+//  COLOUR (2.4.0, requested by jabes on the Forge): while an item is
+//  dragged the game marks everything that accepts it in green
+//  (GridItemView.ShowAcceptHighlight). Because of the swap that was
+//  nearly every item. Swap targets are now blue or not marked at all,
+//  green is again only what the game itself can combine.
 // ---------------------------------------------------------------
 using System;
 using System.Reflection;
@@ -23,8 +29,10 @@ using BepInEx.Configuration;
 using Diz.LanguageExtensions;
 using EFT;
 using EFT.InventoryLogic;
+using EFT.UI.DragAndDrop;
 using HarmonyLib;
 using SPTushonka.Reflection.Patching;
+using UnityEngine;
 
 namespace KaansQoL.PlatzTausch
 {
@@ -39,18 +47,75 @@ namespace KaansQoL.PlatzTausch
 			+ "Only happens where the game would otherwise refuse the drop: stacking, loading, attaching and "
 			+ "putting things into containers work as usual. Works in grids (stash, backpack, rig, loot), not in equipment slots.";
 
+		internal static ConfigEntry<bool> Markieren;
+
 		protected override void BindSettings(ConfigFile cfg)
 		{
+			Markieren = Cfg.Bind(cfg, Section, "Mark swap targets in blue", true,
+				"While you drag an item, items it can only trade places with are marked in blue. "
+				+ "Green stays for what the game can combine. Off: swap targets are not marked.");
 		}
 
 		public override void Apply()
 		{
 			Aktivieren(new AblegenPatch());
+			Aktivieren(new FarbePatch());
+		}
+	}
+
+	/// <summary>Marks items that only accept the dragged one because of the swap in their own colour.</summary>
+	internal class FarbePatch : ModulePatch
+	{
+		private static readonly Color Blau = new Color(0.1f, 0.45f, 1f, 0.3f);
+
+		protected override MethodBase GetTargetMethod()
+		{
+			return AccessTools.Method(typeof(GridItemView), nameof(GridItemView.ShowAcceptHighlight));
+		}
+
+		[PatchPrefix]
+		private static void Vorher()
+		{
+			AblegenPatch.TauschAngeboten = false;
+		}
+
+		[PatchPostfix]
+		private static void Nachher(GridItemView __instance)
+		{
+			if (!AblegenPatch.TauschAngeboten)
+			{
+				return;
+			}
+			AblegenPatch.TauschAngeboten = false;
+			try
+			{
+				if (!__instance.HighlightedGlobally)
+				{
+					// The game does not mark it after all.
+					return;
+				}
+				if (PlatzTauschModule.Markieren.Value)
+				{
+					__instance.SelectedColor = Blau;
+					__instance.UpdateColor();
+				}
+				else
+				{
+					__instance.HideAcceptHighlight();
+				}
+			}
+			catch (Exception ex)
+			{
+				Plugin.Log.LogError("Swap Items, colour: " + ex);
+			}
 		}
 	}
 
 	internal class AblegenPatch : ModulePatch
 	{
+		/// <summary>The last check succeeded only because of the swap (read by FarbePatch).</summary>
+		internal static bool TauschAngeboten;
+
 		protected override MethodBase GetTargetMethod()
 		{
 			return AccessTools.Method(typeof(ItemController), nameof(ItemController.ExecutePossibleAction),
@@ -78,6 +143,7 @@ namespace KaansQoL.PlatzTausch
 				if (tausch != null)
 				{
 					__result = tausch;
+					TauschAngeboten = true;
 				}
 			}
 			catch (Exception ex)

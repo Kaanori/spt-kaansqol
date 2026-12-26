@@ -61,6 +61,9 @@ namespace KaansQoL
 		/// </summary>
 		public virtual bool PatchBleibtBeiAus => false;
 
+		/// <summary>false = "Enabled" is off until the player switches it on.</summary>
+		public virtual bool StandardAn => true;
+
 		public ConfigEntry<bool> Enabled { get; private set; }
 
 		// What this module has applied - only that is removed again.
@@ -76,7 +79,7 @@ namespace KaansQoL
 
 		public void BindAll(ConfigFile cfg)
 		{
-			Enabled = Cfg.Bind(cfg, Section, "Enabled", true, Beschreibung);
+			Enabled = Cfg.Bind(cfg, Section, "Enabled", StandardAn, Beschreibung);
 			BindSettings(cfg);
 		}
 

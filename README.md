@@ -1,11 +1,11 @@
 # Kaan's QoL
 
-**21 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
+**23 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
 
-> **New in 2.3**
-> - **Top up your magazines** with the best ammo in your rig: tap `K` - since 2.3.1 also with the inventory closed and while you move
-> - **Drag an item onto another one** and the two trade places
-> - **Barter items also stack** with Ctrl+click and when you pick them up
+> **New in 2.4** (not tested in the game yet - please report problems)
+> - **Right-click menu while searching** containers and bodies
+> - **Weapon to the left shoulder when you lean left** (off by default)
+> - **Swap targets are marked in blue**, green is again only what can be combined
 
 ---
 
@@ -23,8 +23,9 @@ The number is the section in the F12 menu.
 | **13 Magazine Swap** | On reload the old magazine goes exactly where the new one came from. Drag a magazine onto a loaded weapon to swap them |
 | **17 Barter Item Stacks** | Screws, wires, tools and other barter items stack |
 | **18 Fold Backpacks And Rigs** | Empty backpacks and rigs without armour plates fold to half the width and height |
-| **19 Swap Items** 🆕 | Drag an item onto another one and the two trade places |
-| **20 Top Up Magazines** 🆕 | One key fills the magazines in your rig and pockets with the best ammo you carry there |
+| **19 Swap Items** | Drag an item onto another one and the two trade places |
+| **20 Top Up Magazines** | One key fills the magazines in your rig and pockets with the best ammo you carry there |
+| **21 Context Menu While Searching** 🆕 | The right-click menu also opens while a container or body is still being searched |
 
 ### 🚪 Movement and doors
 
@@ -34,6 +35,7 @@ The number is the section in the F12 menu.
 | **02 Turn To Look Direction** | After free-look, your body turns to where you looked |
 | **08 Hack Keycard Doors** | Hack keycard doors instead of needing the card |
 | **09 Lock Doors** | Lock doors behind you, kick in any door, bots stay out |
+| **22 Left Shoulder When Leaning** 🆕 | Lean left and the weapon goes to the left shoulder. Off by default |
 
 ### 📜 Quests and map
 
@@ -75,7 +77,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.3.1.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.4.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -133,23 +135,33 @@ Drop an item onto another one and the two trade places, if both fit (turned if n
 - **Only where the game would refuse the drop.** Stacking, loading ammo, attaching parts and putting things into containers work as usual.
 - **Not swapped:** containers, backpacks and rigs as the target (dropping there means "put inside"), pinned items and equipment slots.
 - **Outside of a raid** only inside your own inventory, not with mail or the scav box.
+- **Colours while dragging:** blue = the two would trade places, green = the game can combine them. **Mark swap targets in blue** (on by default) switches the blue marking off.
 
 ### 20 Top Up Magazines
 
-Tap `K` in a raid. The magazines in your rig and pockets are filled one after the other, the ones for the weapon in your hands first. The round with the highest penetration is used first. It works with the inventory closed and while you move; your character lowers the weapon and gets the hands busy meanwhile.
+Tap `K` in a raid. The magazines in your rig and pockets are filled one after the other, the ones for the weapon in your hands first. The round with the highest penetration is used first. It works with the inventory closed and while you move; your character lowers the weapon and gets the hands busy meanwhile. A loading ring on the screen shows the magazine and its rounds.
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Hotkey** | `K` | Tap to start, tap again to stop. No need to hold it. |
 | **Ammo from backpack and secure container** | off | Also uses ammo lying directly in the backpack or secure container. |
+| **Show loading display** | on | Shows the magazine, a loading ring and the number of rounds on the screen while topping up. |
 
 Every round takes the normal loading time. It also stops when you shoot, aim, switch the weapon or load something by hand. The game uses `K` for push-to-talk as well - change one of the two if you play with voice chat.
+
+### 21 Context Menu While Searching
+
+The game refuses the right-click menu while a container or body is being searched. With this module it opens for every item that is already found.
+
+### 22 Left Shoulder When Leaning
+
+**Off by default.** Lean left and the weapon goes to the left shoulder, straighten up and it comes back. If you were already on the left shoulder, it stays there. Where the game does not allow the left shoulder (prone, some weapons), nothing changes.
 
 ---
 
 ## The other modules in detail
 
-Every module is on by default. Sections 10 and 11 were for SPT 4.1 only and are gone.
+Every module except 22 is on by default. Sections 10 and 11 were for SPT 4.1 only and are gone.
 
 - **01 Auto Run:** double-tap `W` or press `Home`. Start keys, stop keys (default `W A S D Space`) and the double-tap window can be changed in the menu (`+ Add key`). Optional: keep running with the inventory open, continuous sprint, on-screen hint.
 - **02 Turn To Look Direction:** releasing the look-around key (middle mouse) turns the *body* instead of snapping the head back. Option: adopt pitch too.

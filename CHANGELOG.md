@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.0 — 2026-12-26
+
+- **New: 21 Context Menu While Searching.** The right-click menu of items you have already found opens while the container or body is still being searched. Requested by Hidd on the Forge.
+- **New: 22 Left Shoulder When Leaning.** Leaning left puts the weapon on the left shoulder, straightening up brings it back. **Off by default**, switch it on in F12. Requested by Hidd on the Forge.
+- **19 Swap Items: swap targets are now blue.** While you drag an item, green again only marks what the game can combine. The blue marking can be switched off in F12. Reported by jabes on the Forge.
+- **Not tested in the game yet - please report problems.**
+
+## 2.3.2 — 2026-12-26
+
+- **20 Top Up Magazines: loading display.** With the inventory closed, the screen now shows the magazine, a loading ring and the number of rounds. Can be switched off in F12.
+
 ## 2.3.1 — 2026-12-25
 
 - **20 Top Up Magazines: fixed that the key only worked with the inventory open.** It now also works with the inventory closed and while you move. Closing the inventory no longer stops it. Reported by MiLoZ on the Forge.
