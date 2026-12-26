@@ -111,7 +111,7 @@ namespace KaansQoL.AutoLaufen
 				+ "Use \"+ Add key\" to record a new one - keyboard or mouse button. If you hold\n"
 				+ "Ctrl, Alt or Shift while recording, it becomes a combination.\n"
 				+ "Default: Home, which Tarkov does not use itself.",
-				null, Modul.ListeZeichnen);
+				tastenZeichner: Modul.ListeZeichnen);
 
 			Modul.DoppeltippAn = Cfg.Bind(cfg, s, "Use double tap", true,
 				"On: two quick taps on a double-tap key start the auto run.\n"
@@ -120,7 +120,7 @@ namespace KaansQoL.AutoLaufen
 			Modul.Doppeltipptasten = Cfg.Bind(cfg, s, "Double-tap keys", "W",
 				"These keys start the auto run when you tap them twice in quick succession.\n"
 				+ "Default W - the key you walk forward with anyway.",
-				null, Modul.ListeZeichnen);
+				tastenZeichner: Modul.ListeZeichnen);
 
 			Modul.DoppeltippFenster = Cfg.Bind(cfg, s, "Double-tap window (s)", 0.35f,
 				"How many seconds the two taps may be apart at most. Smaller = you have to\n"
@@ -138,7 +138,7 @@ namespace KaansQoL.AutoLaufen
 				+ "keep working.\n"
 				+ "Record with \"+ Add key\", remove with X.\n"
 				+ "Empty list = only the start keys end the run.",
-				null, Modul.ListeZeichnen);
+				tastenZeichner: Modul.ListeZeichnen);
 
 			Modul.Sprinten = Cfg.Bind(cfg, s, "Sprint continuously", false,
 				"On: the character sprints instead of walking. Careful, this drains stamina;\n"
@@ -277,7 +277,9 @@ namespace KaansQoL.AutoLaufen
 		//  Display in the F12 menu
 		// ---------------------------------------------------------
 
-		internal static void ListeZeichnen(ConfigEntryBase roh)
+		// nimmtAuf tells the F12 menu that we are waiting for a key. Without it the
+		// menu wipes the key press before AufnahmeSchritt can read it.
+		internal static void ListeZeichnen(ConfigEntryBase roh, ref bool nimmtAuf)
 		{
 			ConfigEntry<string> eintrag = roh as ConfigEntry<string>;
 			if (eintrag == null)
@@ -319,6 +321,8 @@ namespace KaansQoL.AutoLaufen
 				}
 
 				GUILayout.EndVertical();
+
+				nimmtAuf = _nimmtAuf == eintrag || (_wunschAufnehmen && _wunschListe == eintrag);
 			}
 			catch (Exception ex)
 			{
@@ -423,7 +427,7 @@ namespace KaansQoL.AutoLaufen
 				{
 					liste.Add(neu);
 					eintrag.Value = Tastenliste.Schreiben(liste);
-					Log.LogInfo("Auto Run: " + text + " zu \"" + eintrag.Definition.Key
+					Log.LogInfo("Auto Run: " + text + " to \"" + eintrag.Definition.Key
 						+ "\" added.");
 				}
 				_nimmtAuf = null;

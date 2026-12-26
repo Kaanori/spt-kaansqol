@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 — 2026-12-26
+
+- **Fixed: 01 Auto Run, "+ Add key" did not record any key.** The F12 menu swallowed the key press. Start keys, double-tap keys and stop keys can be changed again, Shift, Ctrl and Alt included. Reported by Ndrxw on the Forge.
+- **Not tested in the game yet - please report problems.**
+
 ## 2.5.0 — 2026-12-26
 
 - **New: 23 Highlight Fitting Items.** Hold the mouse over a weapon, helmet or armor and every visible item that fits it lights up: attachments, magazines, plates and ammo. The delay can be changed in F12. Requested by MiLoZ on the Forge.

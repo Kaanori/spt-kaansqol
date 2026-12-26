@@ -16,7 +16,8 @@ namespace KaansQoL
 
 		internal static ConfigEntry<T> Bind<T>(ConfigFile cfg, string section, string key, T standard,
 			string beschreibung, AcceptableValueBase bereich = null,
-			Action<ConfigEntryBase> zeichner = null, bool erweitert = false)
+			Action<ConfigEntryBase> zeichner = null, bool erweitert = false,
+			ConfigurationManagerAttributes.CustomHotkeyDrawerFunc tastenZeichner = null)
 		{
 			int platz;
 			if (!_platz.TryGetValue(section, out platz))
@@ -28,6 +29,7 @@ namespace KaansQoL
 			{
 				Order = platz,
 				CustomDrawer = zeichner,
+				CustomHotkeyDrawer = tastenZeichner,
 				IsAdvanced = erweitert ? (bool?)true : null
 			};
 			return cfg.Bind(section, key, standard, new ConfigDescription(beschreibung ?? "", bereich, attr));

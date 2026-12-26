@@ -16,8 +16,15 @@ namespace KaansQoL
 {
 	internal sealed class ConfigurationManagerAttributes
 	{
-		// Custom drawer (e.g. key lists with "+ Taste hinzufuegen").
 		public Action<ConfigEntryBase> CustomDrawer;
+
+		// Custom drawer that records keys (e.g. key lists with "+ Add key").
+		// While its window is open, the ConfigurationManager wipes all key presses
+		// before Update can see them. Only a drawer of this kind can switch that
+		// off, by setting isCurrentlyAcceptingInput. Never use both drawers at once.
+		public delegate void CustomHotkeyDrawerFunc(ConfigEntryBase setting, ref bool isCurrentlyAcceptingInput);
+
+		public CustomHotkeyDrawerFunc CustomHotkeyDrawer;
 
 		// Higher = further up in the section (the manager sorts descending).
 		public int? Order;
