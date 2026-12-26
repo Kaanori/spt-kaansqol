@@ -83,7 +83,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.5.1.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.5.2.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -119,6 +119,7 @@ Merge and split barter items like ammo or money, up to 10 per stack. Ctrl+click 
 - **Stack size and off switch:** `barterStacks` in the server's `config.json`. Leave the client module on while you use stacks.
 - **Not stacked:** dog tags, fuel, filters and everything else with a fill level, quest items, and graphics cards (the bitcoin farm would swallow a whole stack).
 - **Found in raid stays found in raid:** such items cannot be mixed with others, because the whole stack would lose the mark.
+- **Hiding items for a quest:** each time you hide something, one piece is taken from the stack. If a spot needs 3, hide 3 times.
 - **Loot is not multiplied:** crates and airdrops still contain single pieces.
 
 > **Important:** split your stacks before you remove the mod, switch stacking off or lower `maxStack`.

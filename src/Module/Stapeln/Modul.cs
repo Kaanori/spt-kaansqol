@@ -18,6 +18,8 @@
 //  Third patch: found-in-raid and other items are not mixed in one
 //  stack, because the whole stack would lose the mark.
 //
+//  Hiding items for a quest is in Verstecken.cs.
+//
 //  Items that are not stacked behave exactly as before.
 // ---------------------------------------------------------------
 using System;
@@ -40,7 +42,7 @@ namespace KaansQoL.Stapeln
 		public override string Section => "17 Barter Item Stacks";
 
 		public override string Beschreibung =>
-			"Makes the hideout use up stacked barter items correctly and keeps found-in-raid items out of other stacks. "
+			"Makes the hideout and quest hiding spots use up stacked barter items correctly and keeps found-in-raid items out of other stacks. "
 			+ "Leave this on. The stack size is set in the server part: user/mods/KaansQoL/config.json, barterStacks "
 			+ "(also the place to switch stacking off).";
 
@@ -54,6 +56,7 @@ namespace KaansQoL.Stapeln
 			Aktivieren(new VerbrauchPatch());
 			Aktivieren(new HerkunftPatch());
 			Aktivieren(new SchnellPatch());
+			Aktivieren(new VersteckenPatch());
 		}
 	}
 
