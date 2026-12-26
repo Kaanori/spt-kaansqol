@@ -56,7 +56,7 @@ namespace KaansQoL
 	public class Plugin : BasePlugin
 	{
 		internal const string Guid = "com.kaan.qol";
-		internal const string Version = "2.4.0";
+		internal const string Version = "2.5.0";
 
 		internal static new ManualLogSource Log;
 
@@ -127,7 +127,9 @@ namespace KaansQoL
 				new PlatzTausch.PlatzTauschModule(),
 				new MagazineAuffuellen.MagazineAuffuellenModule(),
 				new SuchMenue.SuchMenueModule(),
-				new SchulterLehnen.SchulterLehnenModule()
+				new SchulterLehnen.SchulterLehnenModule(),
+				new PasstMarkieren.PasstMarkierenModule(),
+				new BodenBenutzen.BodenBenutzenModule()
 			};
 
 			HashSet<ConfigDefinition> vorher = Migration.Vorhandene(cfg);

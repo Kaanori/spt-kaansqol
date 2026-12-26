@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 — 2026-12-26
+
+- **New: 23 Highlight Fitting Items.** Hold the mouse over a weapon, helmet or armor and every visible item that fits it lights up: attachments, magazines, plates and ammo. The delay can be changed in F12. Requested by MiLoZ on the Forge.
+- **New: 24 Use Loose Loot.** Food, drinks and meds lying around get a "Use" entry in the menu next to "Take". They are used on the spot, without going through your inventory. Requested by MiLoZ on the Forge.
+- **Not tested in the game yet - please report problems.**
+
 ## 2.4.0 — 2026-12-26
 
 - **New: 21 Context Menu While Searching.** The right-click menu of items you have already found opens while the container or body is still being searched. Requested by Hidd on the Forge.

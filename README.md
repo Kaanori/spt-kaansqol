@@ -1,7 +1,11 @@
 # Kaan's QoL
 
-**23 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
+**25 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
 
+> **New in 2.5** (not tested in the game yet - please report problems)
+> - **Fitting items light up** when you hold the mouse over a weapon, helmet or armor
+> - **Use food, drinks and meds straight from the ground**
+>
 > **New in 2.4** (not tested in the game yet - please report problems)
 > - **Right-click menu while searching** containers and bodies
 > - **Weapon to the left shoulder when you lean left** (off by default)
@@ -26,6 +30,8 @@ The number is the section in the F12 menu.
 | **19 Swap Items** | Drag an item onto another one and the two trade places |
 | **20 Top Up Magazines** | One key fills the magazines in your rig and pockets with the best ammo you carry there |
 | **21 Context Menu While Searching** 🆕 | The right-click menu also opens while a container or body is still being searched |
+| **23 Highlight Fitting Items** 🆕 | Hold the mouse over a weapon, helmet or armor and everything that fits it lights up |
+| **24 Use Loose Loot** 🆕 | Eat, drink and heal straight from the ground, without picking the item up |
 
 ### 🚪 Movement and doors
 
@@ -77,7 +83,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.4.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.5.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -156,6 +162,20 @@ The game refuses the right-click menu while a container or body is being searche
 ### 22 Left Shoulder When Leaning
 
 **Off by default.** Lean left and the weapon goes to the left shoulder, straighten up and it comes back. If you were already on the left shoulder, it stays there. Where the game does not allow the left shoulder (prone, some weapons), nothing changes.
+
+### 23 Highlight Fitting Items
+
+Hold the mouse over a weapon, a helmet or armor. Every visible item that fits it lights up in green: attachments, magazines, plates and ammo, also what fits the parts already attached. Items you have not examined yet are not marked.
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Delay in seconds** | 0.25 | How long the mouse has to rest on the item before the fitting items light up. |
+
+It only checks whether an item fits a slot. Two parts that block each other are both marked.
+
+### 24 Use Loose Loot
+
+Food, drinks and meds lying around get a **Use** entry in the menu next to **Take** - also when your inventory is full. Food and drinks are used completely. What is left of a med kit stays on the ground. Only for items you have examined.
 
 ---
 
