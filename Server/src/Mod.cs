@@ -27,13 +27,22 @@ public record ModMetadata : IModMetadata
 	public string Name { get; init; } = "KaansQoL";
 	public string Author { get; init; } = "Kaan";
 	public List<string>? Contributors { get; init; } = new();
-	public SemanticVersioning.Version Version { get; init; } = new(2, 5, 2);
+	public SemanticVersioning.Version Version { get; init; } = new(2, 6, 0);
 	public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
 	public bool HasPrepatcher { get; init; } = false;
 	public List<string>? Incompatibilities { get; init; } = new();
 	public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; } = new();
 	public string? Url { get; init; } = "";
 	public string License { get; init; } = "MIT";
+}
+
+/// <summary>The settings the server runs with - shared with EinstellungsRouter.cs.</summary>
+internal static class Zustand
+{
+	public const string Version = "2.6.0";
+	public static readonly object Sperre = new();
+	public static QolEinstellungen? Einst;
+	public static string Ordner = ".";
 }
 
 /// <summary>Detects whether an old standalone mod is still in user/mods.</summary>
@@ -84,9 +93,13 @@ public class KaansQoLServer(
 			{
 				BalsamDauer.Anwenden(logger, vorlagen, einst.BalsamDuration);
 			}
+			// For the F12 menu of the client (EinstellungsRouter.cs).
+			Zustand.Einst = einst;
+			Zustand.Ordner = ordner;
+			AlleAusgaenge.Merken(karten);
 			if (einst.AllExtracts.Enabled)
 			{
-				AlleAusgaenge.Anwenden(logger, karten, einst.AllExtracts);
+				AlleAusgaenge.Anwenden(s => logger.Success(s), s => logger.Warning(s), karten, einst.AllExtracts);
 			}
 			TauschStapel.Anwenden(logger, vorlagen, einst.BarterStacks);
 			FaltGroessePatch.Vorlagen = vorlagen;

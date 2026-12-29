@@ -56,7 +56,7 @@ namespace KaansQoL
 	public class Plugin : BasePlugin
 	{
 		internal const string Guid = "com.kaan.qol";
-		internal const string Version = "2.5.2";
+		internal const string Version = "2.6.0";
 
 		internal static new ManualLogSource Log;
 
@@ -129,13 +129,23 @@ namespace KaansQoL
 				new SuchMenue.SuchMenueModule(),
 				new SchulterLehnen.SchulterLehnenModule(),
 				new PasstMarkieren.PasstMarkierenModule(),
-				new BodenBenutzen.BodenBenutzenModule()
+				new BodenBenutzen.BodenBenutzenModule(),
+				new ServerEinstellungen.ServerEinstellungenModule()
 			};
 
 			HashSet<ConfigDefinition> vorher = Migration.Vorhandene(cfg);
 			foreach (QolModule m in liste)
 			{
 				m.BindAll(cfg);
+				// The F12 menu shows the sections in the order they are created: "10 Map Extracts"
+				// belongs right after module 09, although it is part of the server settings module.
+				if (m is TuerAbschliessen.TuerAbschliessenModule)
+				{
+					foreach (QolModule n in liste)
+					{
+						(n as ServerEinstellungen.ServerEinstellungenModule)?.AusgaengeBinden(cfg);
+					}
+				}
 			}
 
 			// The takeover writes many values - save only at the end.

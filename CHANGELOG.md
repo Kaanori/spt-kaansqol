@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0 — 2026-12-29
+
+- **New: 25 Server Settings and 10 Map Extracts.** The settings of the server part are now in the F12 menu: All extracts (on/off, chance, spawn sides, time windows), Golden Star Balm duration, No quest failures and Barter stacks. Until now they could only be changed in the server's `config.json`. Asked for by Melt on the Forge.
+- **All extracts can be changed while the server runs.** The change counts from the next raid. The other server settings count from the next start of server and game.
+- **New: one switch for every single extract**, sorted by map, in the section "10 Map Extracts": every map has an entry that folds out. Off = this extract stays exactly as in the game, for example when a quest item lies inside an extract zone. The switches edit `allExtracts.exceptions` in `config.json`.
+- The other lists (`effects`, the exceptions of quests and stacks) stay in `config.json`.
+- **Only briefly tested in the game - please report problems.**
+
 ## 2.5.2 — 2026-12-26
 
 - **Fixed: 17 Barter Item Stacks, hiding items for a quest used up the whole stack but counted only one piece.** Now one piece is taken each time and the rest stays in your inventory, so "Chumming" works with stacked gold chains. Reported by Jimmybrite on the Forge.

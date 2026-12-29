@@ -167,7 +167,7 @@ public static class Einstellungen
 			{
 				var mitHinweis = new JsonObject
 				{
-					["_hint"] = "Kaan's QoL (server part). Takes effect on the next server start, no rebuild needed. "
+					["_hint"] = "Kaan's QoL (server part). Takes effect on the next server start, no rebuild needed. The switches and numbers can also be changed in the game: F12 menu, section 25 Server Settings (the lists only here). "
 						+ "balsamDuration: minutes = how long Golden Star Balm effects last, effects = which damage effects get that duration. "
 						+ "allExtracts: makes every extract always reachable (chance 100 %, all entry points, time windows open; trains stay excluded; exceptions = extract names left as they are, default E6 = Streets Scav Checkpoint, which sits on the Labs transit). "
 						+ "noQuestFailures: quests no longer fail by playing (kills, death, reputation, time limits); story branches (quest-vs-quest, dialogue choices) are kept on purpose. "

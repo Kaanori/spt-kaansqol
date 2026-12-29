@@ -52,6 +52,8 @@ The number is the section in the F12 menu.
 | **15 Dialogue Consequences** | Shows below a reply which quests it completes, fails or unlocks |
 | **No quest failures** (server) | Quests no longer fail by playing (kills, death, reputation, time limits) |
 | **All extracts** (server) | Every extract of every map is always available |
+| **10 Map Extracts** 🆕 | Switch every single extract on or off, map by map, without a restart |
+| **25 Server Settings** 🆕 | The settings of the server part, right in the F12 menu |
 
 ### 🌤️ Sight, sound and healing
 
@@ -83,7 +85,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.5.2.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.6.0.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -178,6 +180,20 @@ It only checks whether an item fits a slot. Two parts that block each other are 
 
 Food, drinks and meds lying around get a **Use** entry in the menu next to **Take** - also when your inventory is full. Food and drinks are used completely. What is left of a med kit stays on the ground. Only for items you have examined.
 
+### 25 Server Settings
+
+The server features (All extracts, Golden Star Balm duration, No quest failures, Barter stacks) used to be set only in the server's `config.json`. Their switches and numbers are now in the F12 menu too.
+
+- **The server keeps the values.** After the game has started, the section shows what is in `config.json`. A change in the menu is sent to the server and written to that file.
+- **All extracts** (section **10 Map Extracts**) counts from the next raid.
+- **Everything else** counts from the next start of server and game.
+- **Lists** (`effects`, the exceptions of quests and stacks) are still edited in `config.json`.
+- **Needs both** the client and the server part in version 2.6.0 or newer.
+
+### 10 Map Extracts
+
+The extracts have their own section: the main switches of All extracts, and below them one entry per map that folds out and shows one ON/OFF button for every single extract. Off = "All extracts" leaves this extract exactly as in the game - useful when a quest item lies inside an extract zone and the extract would pull you out first. It counts from the next raid.
+
 ---
 
 ## The other modules in detail
@@ -203,7 +219,7 @@ Every module except 22 is on by default. Sections 10 and 11 were for SPT 4.1 onl
 
 ## Server settings
 
-The server part is set in `SPT_Runtime/user/mods/KaansQoL/config.json`. The file is created on the first start. Edit it and restart the server.
+The server part is set in `SPT_Runtime/user/mods/KaansQoL/config.json`. The file is created on the first start. Edit it and restart the server. The switches and numbers are also in the F12 menu, section **25 Server Settings**.
 
 ```json
 {
@@ -247,6 +263,7 @@ The old Forge pages stay as they are for SPT 4.1. On SPT 5.0 this is the only ve
 | [BalsamDauer](https://sp-mod.com/mod/3282/balsamdauer-golden-star-balm-duration) (server) | Golden Star Balm duration | `com.kaan.balsamdauer` |
 | [AlleAusgaenge](https://sp-mod.com/mod/3281/alleausgaenge-all-extracts) (server) | All extracts | `com.kaan.alleausgaenge` |
 | KeinAufgabenFehlschlag (server) | No quest failures | - |
+
 
 ## Building from source
 
