@@ -13,9 +13,8 @@
 //    - When a value is changed in the F12 menu, it is sent to the
 //      server, which writes config.json (Server/src/EinstellungsRouter.cs).
 //
-//  All extracts counts from the next raid. Everything else counts
-//  from the next start of server and game - these parts rework item
-//  and quest data that is already loaded.
+//  All extracts counts from the next raid, balm and stacks at once
+//  (Geladenes.cs), quests after the next raid. No restart needed.
 //
 //  No patches. Lists (exceptions, effects) stay in config.json.
 // ---------------------------------------------------------------
@@ -36,7 +35,9 @@ namespace KaansQoL.ServerEinstellungen
 	{
 		private const string Pfad = "/kaansqol/settings";
 
-		private const string Neustart = " Counts from the next start of server and game.";
+		private const string Sofort = " Takes effect at once.";
+
+		private const string NachRaid = " No restart needed, but it counts only AFTER your next raid.\nWARNING: if you change this and go straight into a raid, that raid still has the old quest rules.";
 
 		public override string Id => "ServerEinstellungen";
 
@@ -314,29 +315,31 @@ namespace KaansQoL.ServerEinstellungen
 			AusgaengeBinden(cfg);
 
 			An(cfg, s, "balsamDuration.enabled", "Balm duration", true,
-				"Golden Star Balm keeps its pain and radiation relief longer." + Neustart);
+				"Golden Star Balm keeps its pain and radiation relief longer." + Sofort);
 			Zahl(cfg, s, "balsamDuration.minutes", "Balm duration: minutes", 15, 1, 120,
-				"How long the balm's effects last (the game: about 6 minutes)." + Neustart);
+				"How long the balm's effects last (the game: about 6 minutes)." + Sofort);
 
 			An(cfg, s, "noQuestFailures.enabled", "No quest failures", true,
-				"Quests no longer fail by playing. Off = quests as in the game." + Neustart);
+				"Quests no longer fail by playing. Off = quests as in the game." + NachRaid);
 			An(cfg, s, "noQuestFailures.noFailures", "No quest failures: kills, death, reputation", true,
-				"Removes the fail conditions that come from playing (kills, dying, reputation)." + Neustart);
+				"Removes the fail conditions that come from playing (kills, dying, reputation)." + NachRaid);
 			An(cfg, s, "noQuestFailures.noTimeLimits", "No quest failures: no time limits", true,
-				"Removes the time limits of quests." + Neustart);
+				"Removes the time limits of quests." + NachRaid);
 			An(cfg, s, "noQuestFailures.includeDailies", "No quest failures: daily quests too", true,
-				"Also applies to daily and weekly quests." + Neustart);
+				"Also applies to daily and weekly quests." + NachRaid);
 			An(cfg, s, "noQuestFailures.keepStoryBranches", "No quest failures: keep story branches", true,
-				"Quests that rule each other out (story choices) still do so. Leave on, or story decisions lose their effect." + Neustart);
+				"Quests that rule each other out (story choices) still do so. Leave on, or story decisions lose their effect." + NachRaid);
 			An(cfg, s, "noQuestFailures.liftSingleRaid", "No quest failures: lift the single-raid rule", false,
-				"Extra: tasks that must be done in a single raid may be spread over several raids." + Neustart);
+				"Extra: tasks that must be done in a single raid may be spread over several raids." + NachRaid);
 			An(cfg, s, "noQuestFailures.noWaitTimes", "No quest failures: no waiting times", false,
-				"Extra: quests that only become available after a waiting time are available at once." + Neustart);
+				"Extra: quests that only become available after a waiting time are available at once." + NachRaid);
 
 			An(cfg, s, "barterStacks.enabled", "Barter stacks", true,
-				"Barter items stack (see 17 Barter Item Stacks). SPLIT YOUR STACKS BEFORE YOU SWITCH THIS OFF." + Neustart);
+				"Barter items stack (see 17 Barter Item Stacks)." + Sofort
+				+ "\nWARNING: split your stacks into single items BEFORE you switch this off. Stacks that are too big can cause problems.");
 			Zahl(cfg, s, "barterStacks.maxStack", "Barter stacks: pieces per stack", 10, 2, 100,
-				"How many barter items fit in one stack. Split bigger stacks before you lower this." + Neustart);
+				"How many barter items fit in one stack." + Sofort
+				+ "\nWARNING: split bigger stacks BEFORE you lower this. Stacks that are too big can cause problems.");
 		}
 
 		private bool _ausgaengeGebunden;
@@ -543,6 +546,15 @@ namespace KaansQoL.ServerEinstellungen
 				{
 					Plugin.Log.LogWarning("Server settings: value '" + f.Name + "' not understood - " + ex.Message);
 				}
+			}
+			try
+			{
+				Geladenes.Anpassen(daten);
+			}
+			catch (Exception ex)
+			{
+				Plugin.Log.LogWarning("Server settings: the loaded item data could not be adjusted, "
+					+ "the change counts after your next raid - " + ex);
 			}
 			if (!_geladen)
 			{

@@ -51,12 +51,13 @@ namespace KaansQoL
 	[BepInDependency("com.kaan.gespraechsfolgen", BepInDependency.DependencyFlags.SoftDependency)]
 	// Third-party mods that individual modules need, or before which they should load.
 	[BepInDependency("com.mpstark.dynamicmaps", BepInDependency.DependencyFlags.SoftDependency)]
+	[BepInDependency(MenueKlappen.MenueGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency(GespraechsFolgen.GespraechsFolgenModule.VisitApiGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency(TuerAbschliessen.OrbitSperre.OrbitGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	public class Plugin : BasePlugin
 	{
 		internal const string Guid = "com.kaan.qol";
-		internal const string Version = "2.6.0";
+		internal const string Version = "2.6.1";
 
 		internal static new ManualLogSource Log;
 
@@ -84,6 +85,8 @@ namespace KaansQoL
 			{
 				Abgleichen(m);
 			}
+
+			MenueKlappen.Einschalten();
 
 			// BasePlugin itself gets no Update/OnGUI.
 			Treiber = AddComponent<Treiber>();

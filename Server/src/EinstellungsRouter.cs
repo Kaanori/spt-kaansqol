@@ -11,9 +11,11 @@
 //  What takes effect when:
 //    * allExtracts  - at once on the server; the next raid uses it
 //      (a raid copies the map data at its start).
-//    * everything else - written to config.json, counts from the
-//      next server start. These parts rework item and quest data
-//      that the game has already loaded.
+//    * balsamDuration, barterStacks - at once on the server; the answer
+//      carries the values in force ("live.*") and the client writes them
+//      into its loaded item data.
+//    * noQuestFailures - at once on the server; the game fetches the
+//      quests anew after every raid.
 //
 //  allExtracts.exit.<extract name> is the one list that is offered:
 //  false puts the extract on allExtracts.exceptions, true takes it off.
@@ -55,7 +57,7 @@ public class EinstellungsRouter(JsonUtil jsonUtil, HttpResponseUtil antwort, Loc
 				return new Dictionary<string, object> { ["ok"] = false };
 			}
 
-			bool geaendert = false, ausgaenge = false;
+			bool geaendert = false, ausgaenge = false, balsam = false, stapel = false, aufgaben = false;
 			var daten = (info as EmptyRequestData)?.ExtensionData;
 			if (daten != null)
 			{
@@ -67,6 +69,9 @@ public class EinstellungsRouter(JsonUtil jsonUtil, HttpResponseUtil antwort, Loc
 						{
 							geaendert = true;
 							if (kv.Key.StartsWith("allExtracts.", StringComparison.OrdinalIgnoreCase)) ausgaenge = true;
+							if (kv.Key.StartsWith("balsamDuration.", StringComparison.OrdinalIgnoreCase)) balsam = true;
+							if (kv.Key.StartsWith("barterStacks.", StringComparison.OrdinalIgnoreCase)) stapel = true;
+							if (kv.Key.StartsWith("noQuestFailures.", StringComparison.OrdinalIgnoreCase)) aufgaben = true;
 							logger.Info($"[Kaan's QoL] Setting from the F12 menu: {kv.Key} = {kv.Value}");
 						}
 					}
@@ -85,7 +90,20 @@ public class EinstellungsRouter(JsonUtil jsonUtil, HttpResponseUtil antwort, Loc
 			{
 				AlleAusgaenge.Umschalten(s => logger.Success(s), s => logger.Warning(s), karten, e.AllExtracts);
 			}
+			if (Zustand.Logger is { } log && Zustand.Vorlagen is { } vorlagen)
+			{
+				if (balsam) Versuchen("Balm Duration", () => BalsamDauer.Umschalten(log, vorlagen, e.BalsamDuration));
+				if (stapel) Versuchen("Barter Item Stacks", () => TauschStapel.Umschalten(log, vorlagen, e.BarterStacks));
+				if (aufgaben) Versuchen("No Quest Failures", () => AufgabenUmbau.Umschalten(e.NoQuestFailures));
+			}
 			return Werte(e);
+		}
+
+		// One part that fails must not keep the others from being applied.
+		void Versuchen(string teil, Action was)
+		{
+			try { was(); }
+			catch (Exception ex) { logger.Error($"[{teil}] The change counts from the next server start: {ex.Message}"); }
 		}
 	}
 
@@ -116,6 +134,10 @@ public class EinstellungsRouter(JsonUtil jsonUtil, HttpResponseUtil antwort, Loc
 		{
 			werte["allExtracts.exit." + name] = !AlleAusgaenge.Ausgenommen(e.AllExtracts, name);
 		}
+		// What is in force right now: the client writes these into the item data it has already loaded.
+		werte["live.balm"] = BalsamDauer.Jetzt();
+		werte["live.stackMax"] = e.BarterStacks.Enabled ? Math.Clamp(e.BarterStacks.MaxStack, 1, 1000) : 1;
+		werte["live.stackItems"] = TauschStapel.Teile.Select(t => t.ToString()).ToList();
 		return werte;
 	}
 

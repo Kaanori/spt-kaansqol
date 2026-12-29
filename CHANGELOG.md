@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.1 — 2026-12-29
+
+- **25 Server Settings: no more restarts.** Balm duration and Barter stacks now take effect at once. "No quest failures" counts after your next raid, because the game only fetches its quests again then.
+- ⚠️ **Warning:** split bigger stacks **before** you lower the stack size or switch Barter stacks off. Stacks that are too big can cause problems.
+- ⚠️ **Warning:** if you change "No quest failures" and go straight into a raid, that raid still has the old quest rules.
+- **New: foldable sections in the F12 menu**, if you use the menu mod BetterBepInEx. Click a section name to open or close it. All sections are closed when the game starts. The search still finds everything.
+- Update both the client and the server part.
+- **Only briefly tested in the game - please report problems.**
+
 ## 2.6.0 — 2026-12-29
 
 - **New: 25 Server Settings and 10 Map Extracts.** The settings of the server part are now in the F12 menu: All extracts (on/off, chance, spawn sides, time windows), Golden Star Balm duration, No quest failures and Barter stacks. Until now they could only be changed in the server's `config.json`. Asked for by Melt on the Forge.

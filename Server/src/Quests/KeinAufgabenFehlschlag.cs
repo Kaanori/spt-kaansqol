@@ -142,6 +142,16 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
             return Task.CompletedTask;
         }
 
+        Merken();
+        _instanz = this;
+        _ordner = ordner;
+
+        // The patch is always in place; TaeglicheBehalten.Aktiv decides whether it does something,
+        // so that the switch works while the server runs.
+        TaeglicheBehalten.Logger = logger;
+        try { new TaeglicheBehalten().Enable(); }
+        catch (Exception ex) { logger.Error(P + "Patch for daily/weekly quests not active: " + ex.Message); }
+
         AufgabenEinstellungen cfg;
         try
         {
@@ -159,12 +169,7 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
             return Task.CompletedTask;
         }
 
-        if (cfg.AuchTaeglich && cfg.KeineZeitlimits)
-        {
-            TaeglicheBehalten.Logger = logger;
-            try { new TaeglicheBehalten().Enable(); }
-            catch (Exception ex) { logger.Error(P + "Patch for daily/weekly quests not active: " + ex.Message); }
-        }
+        TaeglicheBehalten.Aktiv = cfg.AuchTaeglich && cfg.KeineZeitlimits;
 
         try
         {
@@ -176,6 +181,64 @@ public class AufgabenUmbau(ISptLogger<AufgabenUmbau> logger, TemplateTable vorla
         }
         return Task.CompletedTask;
     }
+
+    private static AufgabenUmbau? _instanz;
+    private static string _ordner = ".";
+    // How to undo everything this class may change. Filled once, before the first change.
+    private static readonly List<Action> _zurueck = new();
+    private static bool _gemerkt;
+
+    /// <summary>Remember the untouched quests: fail lists, single-raid flags and waiting times.</summary>
+    private void Merken()
+    {
+        if (_gemerkt) return;
+        _gemerkt = true;
+        void Liste(QuestConditionTypes? b)
+        {
+            if (b?.Fail is not { Count: > 0 } f) return;
+            var kopie = f.ToList();
+            // A new list instead of filling the old one: a request may be reading it right now.
+            _zurueck.Add(() => b.Fail = kopie.ToList());
+        }
+        foreach (var (_, q) in vorlagen.Quests)
+        {
+            if (q.Conditions is null) continue;
+            Liste(q.Conditions);
+            foreach (var c in q.Conditions.AvailableForFinish ?? new())
+            {
+                if (c.OneSessionOnly == true) _zurueck.Add(() => c.OneSessionOnly = true);
+                foreach (var s in c.Counter?.Conditions ?? new())
+                    if (s.ResetOnSessionEnd == true) _zurueck.Add(() => s.ResetOnSessionEnd = true);
+            }
+            foreach (var c in q.Conditions.AvailableForStart ?? new())
+                if (c.AvailableAfter > 0 || c.Dispersion > 0)
+                {
+                    var (warte, streuung) = (c.AvailableAfter, c.Dispersion);
+                    _zurueck.Add(() => { c.AvailableAfter = warte; c.Dispersion = streuung; });
+                }
+        }
+        var t = vorlagen.RepeatableQuests?.Templates;
+        foreach (var rq in new[] { t?.Elimination, t?.Completion, t?.Exploration, t?.Pickup })
+            Liste(rq?.Conditions);
+    }
+
+    /// <summary>Put the quests back, then apply the settings again (or leave it, if switched off).</summary>
+    /// <returns>false if this part is not running (old standalone mod installed).</returns>
+    public static bool Umschalten(FehlschlagEinstellungen einst)
+    {
+        var u = _instanz;
+        if (u is null) return false;
+        foreach (var z in _zurueck) z();
+        var cfg = AufgabenEinstellungen.Von(einst);
+        // The long list per quest is only written at server start.
+        cfg.Ausfuehrlich = false;
+        TaeglicheBehalten.Aktiv = einst.Enabled && cfg.AuchTaeglich && cfg.KeineZeitlimits;
+        if (einst.Enabled) u.Verarbeiten(cfg, _ordner);
+        else u.Log("Switched off - the quests are back at the game's own values.");
+        return true;
+    }
+
+    private void Log(string text) => logger.Success(P + text);
 
     // SPT 5.0 dropped Quest.QuestName; the name now comes with the quest's own Localization.
     // Mod quests may still keep their text in the global locale - those fall back to the id.
@@ -453,6 +516,7 @@ internal sealed class Herkunft
 public class TaeglicheBehalten : AbstractPatch
 {
     public static ISptLogger<AufgabenUmbau>? Logger;
+    public static volatile bool Aktiv;
 
     public TaeglicheBehalten() : base("com.kaan.qol.taegliche") { }
 
@@ -465,6 +529,7 @@ public class TaeglicheBehalten : AbstractPatch
                                ref List<RepeatableQuest>? __state)
     {
         __state = null;
+        if (!Aktiv) return;
         var aktiv = generatedRepeatables?.ActiveQuests;
         if (aktiv is null || pmcData?.Quests is null) return;
 

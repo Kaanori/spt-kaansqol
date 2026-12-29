@@ -35,6 +35,40 @@ internal static class BalsamDauer
 	// Golden Star balm ("Zvezdochka"), template ID from templates/items.json.
 	private const string BalsamId = "5751a89d24597722aa0e8db0";
 
+	private static Dictionary<DamageEffectType, SPTarkov.Server.Core.Models.Eft.Common.Tables.EffectsDamageProperties>? _effekte;
+	private static readonly Dictionary<DamageEffectType, double> _ur = new();
+
+	/// <summary>Remember the untouched durations. Only the first call does something.</summary>
+	public static void Merken(TemplateTable vorlagen)
+	{
+		if (_effekte != null || !vorlagen.Items.TryGetValue(BalsamId, out var balsam)) return;
+		_effekte = balsam.Properties?.EffectsDamage;
+		if (_effekte == null) return;
+		foreach (var (art, e) in _effekte) _ur[art] = e.Duration;
+	}
+
+	/// <summary>The durations (seconds) the balm has right now, by effect name - for the client, which adjusts its loaded copy.</summary>
+	public static Dictionary<string, double> Jetzt()
+	{
+		var d = new Dictionary<string, double>();
+		if (_effekte != null) foreach (var (art, e) in _effekte) d[art.ToString()] = e.Duration;
+		return d;
+	}
+
+	/// <summary>Put the remembered durations back, then apply the settings again (or leave it, if switched off).</summary>
+	public static void Umschalten(ISptLogger<KaansQoLServer> logger, TemplateTable vorlagen, BalsamEinstellungen einst)
+	{
+		if (_effekte != null)
+		{
+			foreach (var (art, dauer) in _ur)
+			{
+				if (_effekte.TryGetValue(art, out var e)) e.Duration = dauer;
+			}
+		}
+		if (einst.Enabled) Anwenden(logger, vorlagen, einst);
+		else logger.Success("[Balm Duration] Switched off - the balm is back at the game's own values.");
+	}
+
 	public static void Anwenden(ISptLogger<KaansQoLServer> logger, TemplateTable vorlagen, BalsamEinstellungen einst)
 	{
 		double minuten = einst.Minutes;

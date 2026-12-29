@@ -48,6 +48,22 @@ internal static class TauschStapel
 	/// <summary>All barter items that can be stacked by this mod (also filled when stacking is off).</summary>
 	internal static readonly HashSet<MongoId> Teile = new();
 
+	private static readonly Dictionary<MongoId, (int? Min, int? Max)> _ur = new();
+
+	/// <summary>Put the game's own stack sizes back, then apply the settings again.</summary>
+	public static void Umschalten(ISptLogger<KaansQoLServer> logger, TemplateTable vorlagen, StapelEinstellungen einst)
+	{
+		foreach (var (id, u) in _ur)
+		{
+			if (!vorlagen.Items.TryGetValue(id, out var item) || item.Properties is not { } p) continue;
+			// Only items with a stack size of 1 are ever touched, see Anwenden.
+			p.StackMaxSize = 1;
+			p.StackMinRandom = u.Min;
+			p.StackMaxRandom = u.Max;
+		}
+		Anwenden(logger, vorlagen, einst);
+	}
+
 	public static void Anwenden(ISptLogger<KaansQoLServer> logger, TemplateTable vorlagen, StapelEinstellungen einst)
 	{
 		var ausnahmen = new HashSet<string>(einst.Exceptions ?? new(), StringComparer.OrdinalIgnoreCase);
@@ -70,6 +86,7 @@ internal static class TauschStapel
 			{
 				continue;
 			}
+			_ur.TryAdd(id, (p.StackMinRandom, p.StackMaxRandom));
 			p.StackMaxSize = max;
 			p.StackMinRandom = 1;
 			p.StackMaxRandom = 1;
