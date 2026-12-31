@@ -36,6 +36,11 @@ namespace KaansQoL.AllesAnnehmen
 {
 	internal sealed class AllesAnnehmenModule : QolModule
 	{
+		internal const string ReceiveAllChatsGuid = "com.maschine.ReceiveAllChats";
+
+		// Patches the same method (ChatScreen.TransferAll) for the same purpose: both would collect at once.
+		public override string[] KonfliktPlugins => new[] { ReceiveAllChatsGuid };
+
 		public override string Id => "AllesAnnehmen";
 
 		public override string Section => "04 Accept All";

@@ -1,6 +1,6 @@
 # Kaan's QoL
 
-**25 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
+**26 quality-of-life features in one mod.** It bundles my **former stand-alone mods** and adds new ones. Every client module has its own section in the F12 menu with an **Enabled** switch at the top, so you only run what you want.
 
 > **New in 2.5** (not tested in the game yet - please report problems)
 > - **Fitting items light up** when you hold the mouse over a weapon, helmet or armor
@@ -21,7 +21,7 @@ The number is the section in the F12 menu.
 
 | Module | What it does |
 |---|---|
-| **03 Sort Button** | The stash's sort button for secure container, backpack and other containers - also in raid |
+| **03 Sort Button** | The stash's sort button for secure container, backpack and other containers - also in raid. 🆕 A second button empties the worn backpack into the stash |
 | **04 Accept All** | One click takes all trader messages and items into the stash |
 | **05 Weightless Secure Container** | What's inside the secure container doesn't count as weight |
 | **13 Magazine Swap** | On reload the old magazine goes exactly where the new one came from. Drag a magazine onto a loaded weapon to swap them |
@@ -54,6 +54,7 @@ The number is the section in the F12 menu.
 | **All extracts** (server) | Every extract of every map is always available |
 | **10 Map Extracts** 🆕 | Switch every single extract on or off, map by map, without a restart |
 | **25 Server Settings** 🆕 | The settings of the server part, right in the F12 menu |
+| **26 Skip Profile Selection** 🆕 | No more "Select profile and mode" on game start, straight into the PvE zone |
 
 ### 🌤️ Sight, sound and healing
 
@@ -65,6 +66,8 @@ The number is the section in the F12 menu.
 | **Golden Star Balm duration** (server) | The balm's pain and radiation relief lasts longer (default 15 min) |
 
 **Works together with** DynamicMaps, ORBIT and VisitAPI. All three are optional: without them only the matching function stays off.
+
+**Another mod does the same?** Then only that one module of ours stays off and the log says why: **04 Accept All** with ReceiveAllChats, **18 Fold Backpacks And Rigs** with Foldables. With ThisIsSparta, its kick prompt decides whether the kick succeeds. Note: Foldables 2.0.1 marks itself as incompatible and does not load next to Kaan's QoL at all.
 
 > **Quick context:** SPT is a purely *offline* version of Escape from Tarkov. Nothing here is meant for BSG's official servers. The hacking/lock/door modules and the sort-in-raid feature change single-player rules only.
 
@@ -85,7 +88,7 @@ bug, please open an [issue](https://github.com/Kaanori/spt-kaansqol/issues).
 
 ## Installation
 
-1. Download `KaansQoL-2.6.1.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
+1. Download `KaansQoL-2.6.2.zip` from the [Releases](https://github.com/Kaanori/spt-kaansqol/releases) page.
 2. Extract it **into your SPT game folder** (the folder that contains `EscapeFromTarkov.exe`).
    The ZIP already has the right layout; the mod ends up in `BepInEx/plugins/` (client part) and `SPT_Runtime/user/mods/KaansQoL/` (server part).
    On Windows, make sure "Extract All" does not add an extra subfolder.
@@ -195,7 +198,11 @@ The server features (All extracts, Golden Star Balm duration, No quest failures,
 - **No quest failures** counts after your next raid, because the game only fetches its quests again then. No restart needed.
   - ⚠️ **Warning:** if you change it and go straight into a raid, that raid still has the old quest rules.
 - **Lists** (`effects`, the exceptions of quests and stacks) are still edited in `config.json`.
-- **Needs both** the client and the server part in version 2.6.1. With an older server part these changes still need a restart.
+- **Needs both** the client and the server part in version 2.6.1 or newer. With an older server part these changes still need a restart.
+
+### 26 Skip Profile Selection
+
+The game no longer stops at "Select profile and mode" on every start. It loads straight into the PvE zone, the only one SPT can select. If there is no selectable PvE profile (for example a new account without a character), the screen stays as usual, and it still opens when you call it up from the menu. A change of the switch counts from the next game start.
 
 ### 10 Map Extracts
 
@@ -210,6 +217,7 @@ Every module except 22 is on by default. Sections 10 and 11 were for SPT 4.1 onl
 - **01 Auto Run:** double-tap `W` or press `Home`. Start keys, stop keys (default `W A S D Space`) and the double-tap window can be changed in the menu (`+ Add key`). Optional: keep running with the inventory open, continuous sprint, on-screen hint.
 - **02 Turn To Look Direction:** releasing the look-around key (middle mouse) turns the *body* instead of snapping the head back. Option: adopt pitch too.
 - **03 Sort Button:** for the secure container and backpack, or for every container. Position, size and level are adjustable.
+  - **Empty backpack button:** sits next to the sort button of the worn backpack and moves everything in it into the stash. Stacks are filled up first. What does not fit, and locked items, stay in the backpack. Not shown in raid. Can be switched off.
 - **04 Accept All:** button and hotkey `F9` in the messenger window. Takes the attachments of **all** traders, redeems profile bonuses and marks everything as read. Can also take over the paperclip button of each trader.
 - **05 Weightless Secure Container:** only the *contents* are weightless, the container itself still weighs.
 - **06 Calm Wind:** threshold and volumes are adjustable (the game itself never goes below 0.2 volume).

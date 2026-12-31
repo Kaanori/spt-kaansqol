@@ -131,7 +131,10 @@ namespace KaansQoL.TuerAbschliessen
 				new Type[] { typeof(WorldInteractiveObject), typeof(InteractionResult), typeof(Il2CppSystem.Action) });
 		}
 
+		// First: a mod that decides the kick itself (ThisIsSparta sets NextBreachResult in its
+		// own postfix here) then has the last word, everywhere else the kick succeeds.
 		[PatchPostfix]
+		[HarmonyPriority(Priority.First)]
 		internal static void Nachher(MovementContext __instance, WorldInteractiveObject __0)
 		{
 			try

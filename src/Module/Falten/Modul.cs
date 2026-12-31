@@ -42,6 +42,11 @@ namespace KaansQoL.Falten
 {
 	internal sealed class FaltenModule : QolModule
 	{
+		internal const string FoldablesGuid = "com.ozen.foldables";
+
+		// Folds the same backpacks and rigs in its own way.
+		public override string[] KonfliktPlugins => new[] { FoldablesGuid };
+
 		public override string Id => "Falten";
 
 		public override string Section => "18 Fold Backpacks And Rigs";

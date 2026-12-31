@@ -131,7 +131,8 @@ namespace KaansQoL.TuerAbschliessen
 
 			Modul.BotsAussperren = Cfg.Bind(cfg, s, "Bots respect locked doors", true,
 				"On: a door YOU locked cannot be opened by any bot - neither unlock nor open nor kick in, "
-				+ "not even via ORBIT or SAIN.\n"
+				+ "not even via ORBIT.\n"
+				+ "Only matters with the mod ORBIT: other bots do not touch locked doors anyway.\n"
 				+ "Applies until the end of the raid or until you open it again yourself.");
 
 			Modul.Beschriftung = Cfg.Bind(cfg, s, "Label lock", "Lock",
@@ -152,20 +153,22 @@ namespace KaansQoL.TuerAbschliessen
 			Aktivieren(new FreigabeBedienen());
 			Aktivieren(new FreigabeEintreten());
 			Aktivieren(new FreigabeNachFehltritt());
+			// Always: it also notices when one of our doors is open again. It only rejects with ORBIT.
 			Aktivieren(new SperreZustand());
-			Aktivieren(new SperreSetDoorState());
-			Aktivieren(new SperreUnlock());
-			Aktivieren(new SperreEintreten());
-			Aktivieren(new SperreWinkel());
-			Aktivieren(new SperreWinkelSchiebetuer());
 			Aktivieren(new EintretenFreischalten());
 			Aktivieren(new EintretenGelingt());
 			Aktivieren(new BotsTretenNichtEin());
 			Aktivieren(new BedienungAusfuehren());
 			Aktivieren(new SchlossAnimation());
 			Aktivieren(new SchluesselInDerHand());
-			if (IL2CPPChainloader.Instance.Plugins.ContainsKey(OrbitSperre.OrbitGuid))
+			Abgeschlossen.OrbitDa = IL2CPPChainloader.Instance.Plugins.ContainsKey(OrbitSperre.OrbitGuid);
+			if (Abgeschlossen.OrbitDa)
 			{
+				Aktivieren(new SperreSetDoorState());
+				Aktivieren(new SperreUnlock());
+				Aktivieren(new SperreEintreten());
+				Aktivieren(new SperreWinkel());
+				Aktivieren(new SperreWinkelSchiebetuer());
 				OrbitSperre.Anwenden(Aktivieren);
 			}
 		}

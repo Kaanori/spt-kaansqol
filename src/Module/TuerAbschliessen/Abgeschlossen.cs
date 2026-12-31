@@ -59,6 +59,10 @@ namespace KaansQoL.TuerAbschliessen
 		// key need less than three seconds to reach the final state.
 		private const float FreigabeSekunden = 8f;
 
+		// Only ORBIT breaks open locked doors. Without it nothing is rejected, so that other
+		// door mods (master keys, opening doors by key) work on our doors too.
+		internal static bool OrbitDa;
+
 		private static readonly HashSet<WorldInteractiveObject> _unsere = new HashSet<WorldInteractiveObject>();
 
 		private static readonly Dictionary<WorldInteractiveObject, float> _freigabeBis = new Dictionary<WorldInteractiveObject, float>();
@@ -128,7 +132,7 @@ namespace KaansQoL.TuerAbschliessen
 		// true = reject this access.
 		internal static bool Abweisen(WorldInteractiveObject tuer, string was)
 		{
-			if (!IstUnsere(tuer) || !Modul.BotsAussperren.Value || !IstZu(tuer))
+			if (!OrbitDa || !IstUnsere(tuer) || !Modul.BotsAussperren.Value || !IstZu(tuer))
 			{
 				return false;
 			}

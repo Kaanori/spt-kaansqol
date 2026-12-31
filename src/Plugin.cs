@@ -54,10 +54,13 @@ namespace KaansQoL
 	[BepInDependency(MenueKlappen.MenueGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency(GespraechsFolgen.GespraechsFolgenModule.VisitApiGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency(TuerAbschliessen.OrbitSperre.OrbitGuid, BepInDependency.DependencyFlags.SoftDependency)]
+	// Mods with the same function as one of our modules (QolModule.KonfliktPlugins): load them first, so that we see them.
+	[BepInDependency(Falten.FaltenModule.FoldablesGuid, BepInDependency.DependencyFlags.SoftDependency)]
+	[BepInDependency(AllesAnnehmen.AllesAnnehmenModule.ReceiveAllChatsGuid, BepInDependency.DependencyFlags.SoftDependency)]
 	public class Plugin : BasePlugin
 	{
 		internal const string Guid = "com.kaan.qol";
-		internal const string Version = "2.6.1";
+		internal const string Version = "2.6.2";
 
 		internal static new ManualLogSource Log;
 
@@ -133,7 +136,8 @@ namespace KaansQoL
 				new SchulterLehnen.SchulterLehnenModule(),
 				new PasstMarkieren.PasstMarkierenModule(),
 				new BodenBenutzen.BodenBenutzenModule(),
-				new ServerEinstellungen.ServerEinstellungenModule()
+				new ServerEinstellungen.ServerEinstellungenModule(),
+				new ProfilAuswahl.ProfilAuswahlModule()
 			};
 
 			HashSet<ConfigDefinition> vorher = Migration.Vorhandene(cfg);
@@ -191,6 +195,20 @@ namespace KaansQoL
 						+ "Move " + m.AlterName + " out of BepInEx/plugins to use the module.");
 				}
 				return;
+			}
+			foreach (string guid in m.KonfliktPlugins)
+			{
+				if (IL2CPPChainloader.Instance.Plugins.TryGetValue(guid, out var anderes))
+				{
+					string name = anderes?.Metadata?.Name ?? guid;
+					m.Gesperrt = name + " (" + guid + ") does the same";
+					if (m.Enabled.Value)
+					{
+						Log.LogWarning("Module '" + m.Section + "' stays OFF: " + name + " (" + guid
+							+ ") is installed and does the same. Remove that mod to use the module.");
+					}
+					return;
+				}
 			}
 			foreach (string guid in m.BenoetigtPlugins)
 			{

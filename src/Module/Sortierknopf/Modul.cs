@@ -73,6 +73,9 @@ namespace KaansQoL.Sortierknopf
 				"The game blocks sorting completely during a raid - even its own buttons. Without this\n"
 				+ "setting it only says \"is not appropriate for sorting\" when you press the button.\n"
 				+ "The block is lifted only for containers that belong to you.");
+			Modul.Leeren = Cfg.Bind(cfg, s, "Empty backpack button", true,
+				"A second button on the worn backpack: moves everything in it into the stash.\n"
+				+ "What does not fit stays in the backpack. Not shown in raid.");
 			Modul.VersatzX = Cfg.Bind(cfg, s, "Offset horizontal", -6f,
 				"From the chosen corner. With the anchor on the right, negative values go left.",
 				new AcceptableValueRange<float>(-400f, 400f));
@@ -93,6 +96,10 @@ namespace KaansQoL.Sortierknopf
 			if (!ClassInjector.IsTypeRegisteredInIl2Cpp<UnserKnopf>())
 			{
 				ClassInjector.RegisterTypeInIl2Cpp<UnserKnopf>();
+			}
+			if (!ClassInjector.IsTypeRegisteredInIl2Cpp<EntleerenHinweis>())
+			{
+				ClassInjector.RegisterTypeInIl2Cpp<EntleerenHinweis>();
 			}
 			Aktivieren(new AnsichtPatch());
 			Aktivieren(new SortierenPatch());
@@ -115,6 +122,8 @@ namespace KaansQoL.Sortierknopf
 		internal static ConfigEntry<bool> Alles;
 
 		internal static ConfigEntry<bool> ImRaid;
+
+		internal static ConfigEntry<bool> Leeren;
 
 		internal static ConfigEntry<float> VersatzX;
 
@@ -229,6 +238,14 @@ namespace KaansQoL.Sortierknopf
 			catch (Exception ex)
 			{
 				Modul.Log.LogError("Sort button: " + ex);
+			}
+			finally
+			{
+				// Independent of the sort button, but placed next to it.
+				if (__instance != null)
+				{
+					Entleeren.Anbringen(Elternteil(__instance.transform), compoundItem, itemController);
+				}
 			}
 		}
 

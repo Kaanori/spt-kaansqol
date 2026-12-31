@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.6.2 — 2026-12-31
+
+- **New in 03 Sort Button: empty the backpack with one click.** A second button next to the sort button moves everything in the worn backpack into the stash. What does not fit stays in the backpack. Not shown in raid, can be switched off.
+- **New: 26 Skip Profile Selection.** The game no longer stops at "Select profile and mode" on every start and loads straight into the PvE zone. The screen still opens from the menu. Can be switched off.
+- **Fewer conflicts with other mods** (reported by henry10167 on the Forge):
+  - **04 Accept All** stays off when ReceiveAllChats is installed, **18 Fold Backpacks And Rigs** when Foldables is installed. The log says why.
+  - **09 Lock Doors:** "Kicking in always succeeds" no longer overrules the kick prompt of ThisIsSparta. Doors you locked can be opened by other door mods again, the lock-out is only active with ORBIT.
+  - **08 Hack Keycard Doors:** menu entries that other mods add at the card reader are kept.
+  - Not tested together with these mods.
+- **Not tested in the game yet, except the backpack button - please report problems.** If the game does not get past the start, set `Enabled = false` under `[26 Skip Profile Selection]` in `BepInEx/config/com.kaan.qol.cfg`.
+
 ## 2.6.1 — 2026-12-29
 
 - **25 Server Settings: no more restarts.** Balm duration and Barter stacks now take effect at once. "No quest failures" counts after your next raid, because the game only fetches its quests again then.

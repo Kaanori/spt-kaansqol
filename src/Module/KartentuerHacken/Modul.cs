@@ -127,7 +127,10 @@ namespace KaansQoL.KartentuerHacken
 			return zeiger.Method;
 		}
 
+		// First: the list is rebuilt below. Entries that other mods add must come after that,
+		// otherwise they would be thrown away.
 		[PatchPostfix]
+		[HarmonyPriority(Priority.First)]
 		internal static void Nachher(GamePlayerOwner owner, KeycardDoor door, bool isProxy, AvailableInteractionState __result)
 		{
 			try

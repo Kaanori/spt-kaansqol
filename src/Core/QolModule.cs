@@ -51,6 +51,13 @@ namespace KaansQoL
 		/// <summary>Third-party plugins (GUIDs) that must be loaded for the module to run.</summary>
 		public virtual string[] BenoetigtPlugins => new string[0];
 
+		/// <summary>
+		/// Third-party plugins (GUIDs) that do the same as this module. If one of them
+		/// is loaded, the module stays off and the other mod wins. Every GUID also needs a
+		/// soft dependency in Plugin.cs, otherwise the other mod may load after us.
+		/// </summary>
+		public virtual string[] KonfliktPlugins => new string[0];
+
 		/// <summary>Rows for the takeover from the old cfg.</summary>
 		public virtual MigRow[] Umzug => new MigRow[0];
 

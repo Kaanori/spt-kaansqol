@@ -27,7 +27,7 @@ public record ModMetadata : IModMetadata
 	public string Name { get; init; } = "KaansQoL";
 	public string Author { get; init; } = "Kaan";
 	public List<string>? Contributors { get; init; } = new();
-	public SemanticVersioning.Version Version { get; init; } = new(2, 6, 1);
+	public SemanticVersioning.Version Version { get; init; } = new(2, 6, 2);
 	public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
 	public bool HasPrepatcher { get; init; } = false;
 	public List<string>? Incompatibilities { get; init; } = new();
@@ -39,7 +39,7 @@ public record ModMetadata : IModMetadata
 /// <summary>The settings the server runs with - shared with EinstellungsRouter.cs.</summary>
 internal static class Zustand
 {
-	public const string Version = "2.6.1";
+	public const string Version = "2.6.2";
 	public static readonly object Sperre = new();
 	public static QolEinstellungen? Einst;
 	public static string Ordner = ".";
